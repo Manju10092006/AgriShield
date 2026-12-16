@@ -1253,3 +1253,32 @@ body {
         font-size: 1.5rem;
     }
 }
+/* Keep the crop photo picker usable with keyboard, touch, and long filenames. */
+button.upload-zone {
+    width: 100%;
+    color: inherit;
+    font: inherit;
+}
+
+.upload-zone:focus-visible,
+.preview-actions button:focus-visible {
+    outline: 3px solid #41d58b;
+    outline-offset: 4px;
+}
+
+.photo-requirements,
+.photo-feedback {
+    margin: 0.75rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.55;
+}
+
+.photo-feedback:not(:empty) {
+    border-inline-start: 3px solid currentColor;
+    padding-inline-start: 0.65rem;
+}
+
+.preview-meta .file-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

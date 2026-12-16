@@ -10,7 +10,6 @@
   const API_BASE = 'http://127.0.0.1:8000';
   const PREDICT_URL = `${API_BASE}/predict`;
   const HEALTH_URL = `${API_BASE}/health`;
-  const INSURANCE_URL = `${API_BASE}/admin/run-rainfall-monitor`;
   const PUTER_JS_URL = 'https://js.puter.com/v2/';
   const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -29,6 +28,7 @@
   const sidebarClose = $('#sidebarClose');
   const hamburgerBtn = $('#hamburgerBtn');
   const uploadZone = $('#uploadZone');
+  const photoFeedback = $('#photoFeedback');
   const fileInput = $('#fileInput');
   const previewArea = $('#previewArea');
   const previewImage = $('#previewImage');
@@ -49,7 +49,6 @@
   const diseaseName = $('#diseaseName');
   const top3List = $('#top3List');
   const severityBar = $('#severityBar');
-  const insuranceBtn = $('#insuranceBtn');
   const healthBadge = $('#healthBadge');
   const advisoryPlaceholder = $('#advisoryPlaceholder');
   const typingIndicator = $('#typingIndicator');
@@ -129,7 +128,10 @@
         };
         img.src = e.target.result;
       };
-      reader.readAsDataURL(file);
+      reader.onerror = () => {
+      photoFeedback.textContent = 'Could not read that image. Choose another photo.';
+    };
+    reader.readAsDataURL(file);
     });
   }
 
@@ -190,35 +192,42 @@
   });
 
   function handleFile(file) {
+    photoFeedback.textContent = '';
+    fileInput.value = '';
     // Validate type
     const validTypes = ['image/png', 'image/jpeg', 'image/jpg'];
     if (!validTypes.includes(file.type)) {
-      toast('Please upload a PNG or JPEG image.');
+      photoFeedback.textContent = 'That file is not supported. Choose a JPG or PNG image.';
       return;
     }
 
     // Validate size
     if (file.size > MAX_FILE_SIZE) {
-      toast('File too large. Max 10 MB allowed.');
+      photoFeedback.textContent = 'That image exceeds 10 MB. Choose a smaller JPG or PNG.';
       return;
     }
 
-    selectedFile = file;
 
     // Show preview
     const reader = new FileReader();
     reader.onload = (e) => {
+      selectedFile = file;
       previewImage.src = e.target.result;
       fileName.textContent = file.name;
       fileSize.textContent = formatBytes(file.size);
       show(previewArea);
       hide(uploadZone);
       analyzeBtn.disabled = false;
+      analyzeBtn.focus();
+      photoFeedback.textContent = 'Photo ready to analyze.';
 
       // Reset previous results
       hide(resultCard);
       hide(errorCard);
       resetAdvisory();
+    };
+    reader.onerror = () => {
+      photoFeedback.textContent = 'Could not read that image. Choose another photo.';
     };
     reader.readAsDataURL(file);
   }
@@ -235,6 +244,8 @@
     hide(resultCard);
     hide(errorCard);
     show(uploadZone);
+    photoFeedback.textContent = 'Photo cleared.';
+    uploadZone.focus();
     analyzeBtn.disabled = true;
     isAnalyzing = false;
     resetAdvisory();
@@ -536,23 +547,6 @@ Keep it structured, concise, professional, and farmer-friendly. Use simple langu
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     toast('Advisory downloaded!');
-  });
-
-  // ── Insurance Check ─────────────────────────────────────────
-  insuranceBtn.addEventListener('click', async () => {
-    insuranceBtn.disabled = true;
-    insuranceBtn.querySelector('span').textContent = 'Running…';
-    try {
-      const res = await fetch(INSURANCE_URL, { method: 'POST' });
-      if (!res.ok) throw new Error('Failed');
-      const data = await res.json();
-      toast(`Insurance check complete. ${data.alerts_generated || 0} alerts generated.`);
-    } catch {
-      toast('Insurance check failed. Please try later.');
-    } finally {
-      insuranceBtn.disabled = false;
-      insuranceBtn.querySelector('span').textContent = 'Run Insurance Check';
-    }
   });
 
   // ── Init ────────────────────────────────────────────────────

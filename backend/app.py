@@ -1,11 +1,12 @@
 from pathlib import Path
 from typing import Any, Dict, List
 
-from fastapi import FastAPI, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from . import predict
+from .admin_access import require_admin
 from .insurance import config as insurance_config
 from .insurance import rainfall_monitor
 from .utils import setup_logging
@@ -14,6 +15,7 @@ from .utils import setup_logging
 logger = setup_logging("agrishield.api")
 
 app = FastAPI(title="AgriShield AI - Crop Disease API")
+admin = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
 app.add_middleware(
   CORSMiddleware,
@@ -112,19 +114,19 @@ def _read_json_log(path: Path) -> List[Dict[str, Any]]:
     return []
 
 
-@app.get("/admin/droughts")
+@admin.get("/droughts")
 async def get_droughts() -> Dict[str, Any]:
   data = _read_json_log(insurance_config.DROUGHT_ALERTS_LOG_PATH)
   return {"count": len(data), "items": data}
 
 
-@app.get("/admin/payouts")
+@admin.get("/payouts")
 async def get_payouts() -> Dict[str, Any]:
   data = _read_json_log(insurance_config.PAYOUTS_LOG_PATH)
   return {"count": len(data), "items": data}
 
 
-@app.get("/admin/risk/{district}")
+@admin.get("/risk/{district}")
 async def get_risk_for_district(district: str) -> Dict[str, Any]:
   droughts = _read_json_log(insurance_config.DROUGHT_ALERTS_LOG_PATH)
   filtered = [
@@ -139,7 +141,7 @@ async def get_risk_for_district(district: str) -> Dict[str, Any]:
   return {"latest": latest, "history": filtered}
 
 
-@app.post("/admin/run-rainfall-monitor")
+@admin.post("/run-rainfall-monitor")
 async def run_rainfall_monitor() -> Dict[str, Any]:
   try:
     result = rainfall_monitor.run_monitor()
@@ -152,3 +154,4 @@ async def run_rainfall_monitor() -> Dict[str, Any]:
     ) from exc
 
 
+app.include_router(admin)
