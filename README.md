@@ -23,3 +23,24 @@ python -m unittest discover -s tests -v
 The focused test suite does not require TensorFlow or a trained model. The full
 application still needs the dependencies in `requirements.txt` and its model
 assets to run real prediction.
+
+## Split frontend and API deployment
+
+- **Render:** configure a Python web service from the repository root. Build:
+  `pip install -r requirements.txt`. Start:
+  `uvicorn backend.app:app --host 0.0.0.0 --port $PORT`.
+  Set `AGRISHIELD_CORS_ORIGINS` to the exact HTTPS Vercel origins that may call
+  this API, comma-separated, without trailing slashes. Do not put the operator
+  credential in Vercel or enable the rainfall monitor for this release.
+- **Vercel:** import the repository root with no frontend framework preset and
+  set `AGRISHIELD_PUBLIC_API_ORIGIN` to the Render HTTPS origin, without a
+  trailing slash. The static build publishes only the reviewed crop dashboard at
+  `/`; the older dashboard and separately hosted AI services are not included.
+  Add only specific preview origins to Render as needed for preview testing.
+- **Release gate:** the reviewed Git branch does not include the trained
+  `models/crop_disease_model.h5` or the matching class directories underneath
+  `datasets/plantvillage/`. Provision vetted artifacts separately, verify their
+  class order against the trained weights, and perform a successful inference on
+  a synthetic or approved public fixture before releasing the frontend.
+  `/health` is a process check, not an inference test; an API can be up while the
+  model is unavailable. Operator routes remain disabled by default.

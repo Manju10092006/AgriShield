@@ -32,3 +32,6 @@ Thumbs.db
 archive (3)/
 archive (3).zip
 datasets/
+
+# Generated Vercel site
+/dist/

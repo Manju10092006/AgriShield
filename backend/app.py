@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -17,12 +18,20 @@ logger = setup_logging("agrishield.api")
 app = FastAPI(title="AgriShield AI - Crop Disease API")
 admin = APIRouter(prefix="/admin", dependencies=[Depends(require_admin)])
 
+allowed_origins = [
+  origin.strip()
+  for origin in os.environ.get(
+    "AGRISHIELD_CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000"
+  ).split(",")
+  if origin.strip() and origin.strip() != "*"
+]
+
 app.add_middleware(
   CORSMiddleware,
-  allow_origins=["*"],
-  allow_credentials=True,
-  allow_methods=["*"],
-  allow_headers=["*"],
+  allow_origins=allowed_origins,
+  allow_credentials=False,
+  allow_methods=["GET", "POST"],
+  allow_headers=["Content-Type"],
 )
 
 

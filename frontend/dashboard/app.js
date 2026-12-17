@@ -7,7 +7,7 @@
   'use strict';
 
   // ── Config ──────────────────────────────────────────────────
-  const API_BASE = 'http://127.0.0.1:8000';
+  const API_BASE = window.AGRISHIELD_PUBLIC_API_ORIGIN || 'http://127.0.0.1:8000';
   const PREDICT_URL = `${API_BASE}/predict`;
   const HEALTH_URL = `${API_BASE}/health`;
   const PUTER_JS_URL = 'https://js.puter.com/v2/';

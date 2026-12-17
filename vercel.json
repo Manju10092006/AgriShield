@@ -1,0 +1,8 @@
+{
+  "framework": null,
+  "buildCommand": "node scripts/build-vercel.mjs",
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/dashboard", "destination": "/", "permanent": false }
+  ]
+}
