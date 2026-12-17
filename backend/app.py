@@ -11,6 +11,7 @@ from .admin_access import require_admin
 from .inference_errors import InvalidCropImage, PredictionUnavailable
 from .insurance import config as insurance_config
 from .insurance import rainfall_monitor
+from .upload_boundary import CropUploadBoundary
 from .utils import setup_logging
 
 
@@ -27,6 +28,8 @@ allowed_origins = [
   if origin.strip() and origin.strip() != "*"
 ]
 
+app.add_middleware(CropUploadBoundary)
+# CORS must wrap the upload response so browser clients can read a 413.
 app.add_middleware(
   CORSMiddleware,
   allow_origins=allowed_origins,
@@ -56,7 +59,7 @@ MAX_CROP_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
 async def _read_crop_upload(file: UploadFile) -> bytes:
-  """Bound the route's read; the edge must separately cap multipart requests."""
+  """Preserve the image limit within the separate complete-request cap."""
   contents = await file.read(MAX_CROP_UPLOAD_BYTES + 1)
   if len(contents) > MAX_CROP_UPLOAD_BYTES:
     raise HTTPException(status_code=413, detail="Crop images must be at most 10 MiB.")

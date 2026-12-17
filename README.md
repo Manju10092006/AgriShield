@@ -44,3 +44,20 @@ assets to run real prediction.
   a synthetic or approved public fixture before releasing the frontend.
   `/health` is a process check, not an inference test; an API can be up while the
   model is unavailable. Operator routes remain disabled by default.
+
+### Crop upload boundary
+
+Both FastAPI crop prediction routes retain the 10 MiB image limit. They also
+enforce an 11 MiB cap on the complete HTTP body before multipart parsing,
+including fields and framing, even if there is no declared length. The request
+is temporarily spooled outside the application tree; the bounded spool is closed
+on success, rejection, or disconnect. Other routes are unaffected.
+
+This is a per-request application limit, not a traffic or concurrency limit.
+Configure the serving edge to enforce request-size, timeout and aggregate
+resource limits separately, and provision temporary disk for concurrent uploads.
+Synthetic route tests use a reduced cap and do not require trained artifacts:
+
+```sh
+python -m unittest discover -s tests
+```
