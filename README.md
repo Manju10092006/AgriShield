@@ -34,16 +34,16 @@ assets to run real prediction.
   credential in Vercel or enable the rainfall monitor for this release.
 - **Vercel:** import the repository root with no frontend framework preset and
   set `AGRISHIELD_PUBLIC_API_ORIGIN` to the Render HTTPS origin, without a
-  trailing slash. The static build publishes only the reviewed crop dashboard at
-  `/`; the older dashboard and separately hosted AI services are not included.
-  Add only specific preview origins to Render as needed for preview testing.
-- **Release gate:** the reviewed Git branch does not include the trained
-  `models/crop_disease_model.h5` or the matching class directories underneath
-  `datasets/plantvillage/`. Provision vetted artifacts separately, verify their
-  class order against the trained weights, and perform a successful inference on
-  a synthetic or approved public fixture before releasing the frontend.
-  `/health` is a process check, not an inference test; an API can be up while the
-  model is unavailable. Operator routes remain disabled by default.
+  trailing slash. The static build publishes the Botanical Laboratory landing at
+  `/` and the reviewed crop examination workspace at `/dashboard/`. The older
+  dashboard and separately hosted AI services are not included. Add only
+  specific preview origins to Render as needed for preview testing.
+- **Release gate:** provision the vetted `models/crop_disease_model.h5` and its
+  matching [ordered-label manifest](docs/model-artifact.md) separately. Neither
+  is bundled in this repository. Verify the model and label order using the
+  training release, and confirm inference with an approved fixture before
+  release. `/health` is a process check, not proof that inference works.
+  Operator routes remain disabled by default.
 
 ### Crop upload boundary
 

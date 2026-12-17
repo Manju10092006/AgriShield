@@ -6,39 +6,27 @@ import numpy as np
 import tensorflow as tf
 from PIL import Image, UnidentifiedImageError
 
-from .config import IMAGE_SIZE, MODEL_PATH, PLANTVILLAGE_DIR, ensure_directories
+from .artifact_manifest import verified_names
+from .config import IMAGE_SIZE, MODEL_PATH
 from .inference_errors import InvalidCropImage, PredictionUnavailable
 from .utils import setup_logging
 
 
 logger = setup_logging("agrishield.predict")
-ensure_directories()
 
 _MODEL: Optional[tf.keras.Model] = None
 _CLASS_NAMES: Optional[List[str]] = None
 
 
 def _load_class_names() -> List[str]:
-  """
-  Load class names from the dataset directory, following the same
-  alphabetical convention used by Keras' DirectoryIterator.
-  """
-  if not PLANTVILLAGE_DIR.exists():
-    raise FileNotFoundError(f"Dataset directory not found: {PLANTVILLAGE_DIR}")
-
-  class_dirs = [p.name for p in PLANTVILLAGE_DIR.iterdir() if p.is_dir()]
-  if not class_dirs:
-    raise RuntimeError(f"No class directories found under {PLANTVILLAGE_DIR}")
-  class_names = sorted(class_dirs)
-  logger.info("Loaded %d classes for prediction.", len(class_names))
-  return class_names
+  return verified_names(MODEL_PATH)
 
 
 def _load_model() -> tf.keras.Model:
   if not MODEL_PATH.exists():
     raise FileNotFoundError(f"Trained model not found at {MODEL_PATH}. Train the model first.")
   logger.info("Loading model from %s", MODEL_PATH)
-  model = tf.keras.models.load_model(MODEL_PATH)
+  model = tf.keras.models.load_model(MODEL_PATH, compile=False)
   return model
 
 
