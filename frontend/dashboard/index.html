@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AgriShield AI — Crop Disease Dashboard</title>
     <meta name="description"
-        content="AgriShield AI premium crop disease detection dashboard. Upload crop images, get ML predictions, and receive AI-powered agricultural advisory." />
+        content="AgriShield AI premium crop disease detection dashboard. Upload a crop photo and review an unconfirmed prediction from the image model." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap"
@@ -35,7 +35,7 @@
                         <defs>
                             <linearGradient id="logoGrad" x1="0" y1="0" x2="24" y2="24">
                                 <stop stop-color="#1F7A4C" />
-                                <stop offset="1" stop-color="#2ECC71" />
+                                <stop offset="1" stop-color="#527EAE" />
                             </linearGradient>
                         </defs>
                     </svg>
@@ -156,7 +156,7 @@
                         <path
                             d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.27 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
                     </svg>
-                    <span>AI Advisory Engine</span>
+                    <span>Photo review guide</span>
                 </div>
             </div>
         </header>
@@ -177,7 +177,7 @@
                                     <defs>
                                         <linearGradient id="uploadGrad" x1="0" y1="0" x2="24" y2="24">
                                             <stop stop-color="#1F7A4C" />
-                                            <stop offset="1" stop-color="#2ECC71" />
+                                            <stop offset="1" stop-color="#527EAE" />
                                         </linearGradient>
                                     </defs>
                                     <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
@@ -225,12 +225,9 @@
                     </div>
 
                     <!-- Progress -->
-                    <div class="progress-area hidden" id="progressArea">
+                    <div class="progress-area hidden" id="progressArea" role="status">
                         <div class="spinner"></div>
-                        <p class="progress-text">Analyzing crop health…</p>
-                        <div class="progress-bar-wrap">
-                            <div class="progress-bar" id="progressBar"></div>
-                        </div>
+                        <p class="progress-text">Waiting for the image model…</p>
                     </div>
                 </div>
 
@@ -250,7 +247,7 @@
                 </div>
 
                 <!-- Result Card -->
-                <div class="glass-card result-card hidden" id="resultCard">
+                <div class="glass-card result-card hidden" id="resultCard" tabindex="-1">
                     <div class="result-header">
                         <h2 class="result-title">Prediction Result</h2>
                         <div class="risk-badge" id="riskBadge">
@@ -271,137 +268,45 @@
                                         stroke-dasharray="0 251.3" />
                                     <defs>
                                         <linearGradient id="gaugeGrad" x1="0" y1="0" x2="200" y2="0">
-                                            <stop stop-color="#E74C3C" />
-                                            <stop offset="0.5" stop-color="#F39C12" />
-                                            <stop offset="1" stop-color="#2ECC71" />
+                                            <stop stop-color="#527EAE" />
+
+                                            <stop offset="1" stop-color="#527EAE" />
                                         </linearGradient>
                                     </defs>
                                 </svg>
                                 <div class="gauge-value" id="gaugeValue">0%</div>
-                                <p class="gauge-label">Confidence</p>
+                                <p class="gauge-label">Model score</p>
                             </div>
                         </div>
 
                         <!-- Disease Name -->
                         <div class="disease-section">
-                            <p class="disease-label">Detected Disease</p>
+                            <p class="disease-label">Suggested label</p>
                             <h3 class="disease-name" id="diseaseName">—</h3>
                         </div>
 
                         <!-- Top 3 -->
                         <div class="top3-section">
-                            <p class="top3-label">Top 3 Predictions</p>
+                            <p class="top3-label">Returned model scores</p>
                             <div class="top3-list" id="top3List"></div>
                         </div>
 
-                        <!-- Severity Gauge -->
-                        <div class="severity-section">
-                            <p class="severity-label">Disease Severity</p>
-                            <div class="severity-bar-wrap">
-                                <div class="severity-bar" id="severityBar"></div>
-                            </div>
-                            <div class="severity-labels">
-                                <span>Low</span><span>Moderate</span><span>High</span>
-                            </div>
-                        </div>
+                        <p id="resultExplanation"></p>
+                        <p>The score is not disease severity or a calibrated probability of diagnosis.</p>
                     </div>
 
-                    <!-- Extra features -->
-                    <div class="result-footer">
-                        <div class="mini-stat">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2ECC71"
-                                stroke-width="2">
-                                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-                            </svg>
-                            <span>Trend: Stable</span>
-                        </div>
-                        <div class="mini-stat weather-badge">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#F39C12"
-                                stroke-width="2">
-                                <path d="M17 18a5 5 0 00-5-5 5 5 0 00-5 5" />
-                                <line x1="12" y1="9" x2="12" y2="3" />
-                                <line x1="18.36" y1="11.64" x2="21.17" y2="8.83" />
-                                <line x1="5.64" y1="11.64" x2="2.83" y2="8.83" />
-                            </svg>
-                            <span>Weather Risk: —</span>
-                        </div>
-                        <p>Insurance checks are run by authorized operators.</p>
-                    </div>
+
                 </div>
 
             </section>
 
-            <!-- ====== RIGHT: AI Advisory ====== -->
-            <section class="panel panel-right" id="advisorySection">
-
-                <div class="glass-card advisory-card" id="advisoryCard">
-                    <div class="advisory-header">
-                        <div class="advisory-title-wrap">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="url(#aiGrad)"
-                                stroke-width="2" stroke-linecap="round">
-                                <defs>
-                                    <linearGradient id="aiGrad" x1="0" y1="0" x2="24" y2="24">
-                                        <stop stop-color="#1F7A4C" />
-                                        <stop offset="1" stop-color="#2ECC71" />
-                                    </linearGradient>
-                                </defs>
-                                <path
-                                    d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.27 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z" />
-                            </svg>
-                            <h2>AI Advisory</h2>
-                        </div>
-                        <div class="advisory-actions hidden" id="advisoryActions">
-                            <button class="icon-btn" id="copyAdvisory" title="Copy advisory">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2">
-                                    <rect x="9" y="9" width="13" height="13" rx="2" />
-                                    <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
-                                </svg>
-                            </button>
-                            <button class="icon-btn" id="downloadAdvisory" title="Download as PDF">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2">
-                                    <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                                    <polyline points="7 10 12 15 17 10" />
-                                    <line x1="12" y1="15" x2="12" y2="3" />
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Placeholder -->
-                    <div class="advisory-placeholder" id="advisoryPlaceholder">
-                        <div class="placeholder-icon">
-                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="rgba(168,196,179,0.3)"
-                                stroke-width="1.5" stroke-linecap="round">
-                                <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-                            </svg>
-                        </div>
-                        <p>AI advisory will appear here after crop analysis</p>
-                    </div>
-
-                    <!-- Typing Indicator -->
-                    <div class="typing-indicator hidden" id="typingIndicator">
-                        <div class="typing-dots">
-                            <span></span><span></span><span></span>
-                        </div>
-                        <p>AI is generating advisory…</p>
-                    </div>
-
-                    <!-- Advisory Content -->
-                    <div class="advisory-content hidden" id="advisoryContent"></div>
-
-                    <!-- AI Error -->
-                    <div class="advisory-error hidden" id="advisoryError">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F39C12" stroke-width="2">
-                            <circle cx="12" cy="12" r="10" />
-                            <line x1="12" y1="8" x2="12" y2="12" />
-                            <line x1="12" y1="16" x2="12.01" y2="16" />
-                        </svg>
-                        <p>AI advisory temporarily unavailable.</p>
-                    </div>
+            <section class="panel panel-right" aria-labelledby="review-guide">
+                <div class="glass-card advisory-card">
+                    <h2 id="review-guide">Review before you act</h2>
+                    <p>A single photo cannot confirm a disease. Take photos of more than one affected leaf and note when symptoms appeared.</p>
+                    <p>If damage is spreading, share those observations with a local crop advisor. Do not choose a treatment from the model label alone.</p>
+                    <p>No external advisory is generated by this dashboard.</p>
                 </div>
-
             </section>
 
         </div>

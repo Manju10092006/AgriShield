@@ -10,14 +10,11 @@
   const API_BASE = window.AGRISHIELD_PUBLIC_API_ORIGIN || 'http://127.0.0.1:8000';
   const PREDICT_URL = `${API_BASE}/predict`;
   const HEALTH_URL = `${API_BASE}/health`;
-  const PUTER_JS_URL = 'https://js.puter.com/v2/';
   const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
   // ── State ───────────────────────────────────────────────────
   let selectedFile = null;
   let isAnalyzing = false;
-  let lastPrediction = null;
-  let puterLoaded = false;
 
   // ── DOM References ──────────────────────────────────────────
   const $ = (sel) => document.querySelector(sel);
@@ -37,7 +34,6 @@
   const analyzeBtn = $('#analyzeBtn');
   const clearBtn = $('#clearBtn');
   const progressArea = $('#progressArea');
-  const progressBar = $('#progressBar');
   const errorCard = $('#errorCard');
   const errorDesc = $('#errorDesc');
   const errorRetry = $('#errorRetry');
@@ -48,15 +44,7 @@
   const gaugeValue = $('#gaugeValue');
   const diseaseName = $('#diseaseName');
   const top3List = $('#top3List');
-  const severityBar = $('#severityBar');
   const healthBadge = $('#healthBadge');
-  const advisoryPlaceholder = $('#advisoryPlaceholder');
-  const typingIndicator = $('#typingIndicator');
-  const advisoryContent = $('#advisoryContent');
-  const advisoryError = $('#advisoryError');
-  const advisoryActions = $('#advisoryActions');
-  const copyAdvisory = $('#copyAdvisory');
-  const downloadAdvisory = $('#downloadAdvisory');
 
   // ── Utility Functions ───────────────────────────────────────
 
@@ -89,7 +77,7 @@
 
   // ── Compress Image Before Upload ────────────────────────────
   function compressImage(file, maxWidth = 1024) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       // If file is small enough, skip compression
       if (file.size < 500 * 1024) {
         resolve(file);
@@ -99,6 +87,7 @@
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
+        img.onerror = () => reject(new Error("Unreadable image"));
         img.onload = () => {
           const canvas = document.createElement('canvas');
           let w = img.width;
@@ -116,7 +105,8 @@
 
           canvas.toBlob(
             (blob) => {
-              const compressed = new File([blob], file.name, {
+              if (!blob) { reject(new Error("Image could not be prepared")); return; }
+              const compressed = new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), {
                 type: 'image/jpeg',
                 lastModified: Date.now(),
               });
@@ -128,9 +118,7 @@
         };
         img.src = e.target.result;
       };
-      reader.onerror = () => {
-      photoFeedback.textContent = 'Could not read that image. Choose another photo.';
-    };
+      reader.onerror = () => reject(new Error('Unreadable image'));
     reader.readAsDataURL(file);
     });
   }
@@ -224,7 +212,6 @@
       // Reset previous results
       hide(resultCard);
       hide(errorCard);
-      resetAdvisory();
     };
     reader.onerror = () => {
       photoFeedback.textContent = 'Could not read that image. Choose another photo.';
@@ -248,305 +235,98 @@
     uploadZone.focus();
     analyzeBtn.disabled = true;
     isAnalyzing = false;
-    resetAdvisory();
   }
 
-  function resetAdvisory() {
-    show(advisoryPlaceholder);
-    hide(typingIndicator);
-    hide(advisoryContent);
-    hide(advisoryError);
-    hide(advisoryActions);
-    advisoryContent.innerHTML = '';
-  }
-
-  // ── Analyze ─────────────────────────────────────────────────
   const handleAnalyze = debounce(async () => {
     if (!selectedFile || isAnalyzing) return;
     isAnalyzing = true;
     analyzeBtn.disabled = true;
-
-    // Show progress
     hide(previewArea);
     hide(errorCard);
     hide(resultCard);
     show(progressArea);
-    resetAdvisory();
+    photoFeedback.textContent = 'Analysis requested. Waiting for the model.';
 
-    // Animate progress bar
-    let progress = 0;
-    const progressInterval = setInterval(() => {
-      progress += Math.random() * 12;
-      if (progress > 90) progress = 90;
-      progressBar.style.width = progress + '%';
-    }, 300);
-
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30_000);
     try {
-      // Compress image
-      const compressed = await compressImage(selectedFile);
-
-      // Build form data
       const formData = new FormData();
-      formData.append('file', compressed);
-
-      // Send to backend
-      const res = await fetch(PREDICT_URL, {
-        method: 'POST',
-        body: formData,
+      formData.append('file', await compressImage(selectedFile));
+      const response = await fetch(PREDICT_URL, {
+        method: 'POST', body: formData, signal: controller.signal,
       });
-
-      clearInterval(progressInterval);
-      progressBar.style.width = '100%';
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `Server error: ${res.status}`);
+      if (response.status === 400 || response.status === 415 || response.status === 422) {
+        showError('The model did not accept this photo. Choose a clear JPG or PNG and try again.');
+        return;
       }
-
-      const data = await res.json();
-      lastPrediction = data;
-
-      // Short delay for UX
-      await new Promise((r) => setTimeout(r, 400));
-
-      hide(progressArea);
-      progressBar.style.width = '0%';
+      if (!response.ok) {
+        showError('The prediction service is unavailable. Your photo is still selected; try again.');
+        return;
+      }
+      const data = await response.json();
+      if (typeof data?.predicted_class !== 'string' || !data.predicted_class.trim() || !validScore(data.confidence)) {
+        showError('The service did not return a usable model result. Try again.');
+        return;
+      }
       displayResult(data);
-
-      // Trigger AI advisory
-      generateAdvisory(data);
-    } catch (err) {
-      clearInterval(progressInterval);
-      hide(progressArea);
-      progressBar.style.width = '0%';
-      showError(err.message);
+    } catch {
+      showError('No model result was received. Check the service connection and try again.');
     } finally {
+      clearTimeout(timeout);
       isAnalyzing = false;
+      analyzeBtn.disabled = !selectedFile;
+      hide(progressArea);
+      show(previewArea);
     }
   }, 500);
 
   analyzeBtn.addEventListener('click', handleAnalyze);
 
-  // ── Display Result ──────────────────────────────────────────
-  function displayResult(data) {
-    const { predicted_class, confidence, top_3_predictions } = data;
-    const confPercent = Math.round(confidence * 100);
+  function validScore(value) {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+  }
 
-    // Disease name
+  function displayResult({ predicted_class, confidence, top_3_predictions }) {
+    const lowScore = confidence < 0.60;
     diseaseName.textContent = predicted_class.replace(/_/g, ' ');
-
-    // Gauge animation
     const arcLength = 251.3;
-    const dashValue = (confPercent / 100) * arcLength;
-    gaugeArc.style.transition = 'stroke-dasharray 1.2s ease';
-    gaugeArc.setAttribute('stroke-dasharray', `${dashValue} ${arcLength}`);
-
-    // Animate value
-    animateValue(gaugeValue, 0, confPercent, 1200, (v) => v + '%');
-
-    // Risk badge
-    let riskClass, riskText;
-    if (confPercent >= 85) {
-      riskClass = 'low';
-      riskText = 'Low Risk';
-    } else if (confPercent >= 60) {
-      riskClass = 'moderate';
-      riskText = 'Moderate Risk';
-    } else {
-      riskClass = 'high';
-      riskText = 'High Risk';
+    gaugeArc.setAttribute('stroke-dasharray', `${confidence * arcLength} ${arcLength}`);
+    gaugeValue.textContent = (confidence * 100).toFixed(1) + '%';
+    riskBadge.className = 'risk-badge ' + (lowScore ? 'moderate' : 'low');
+    riskLabel.textContent = lowScore ? 'Uncertain model result' : 'Model result · unconfirmed';
+    $('#resultExplanation').textContent = lowScore
+      ? 'The model gave this label a low score. Retake the photo in even light, include the full leaf, and compare with another affected plant.'
+      : 'This label is a suggestion from the image model, not a confirmed diagnosis. Compare it with other observations before deciding what to do.';
+    top3List.replaceChildren();
+    const candidates = Array.isArray(top_3_predictions) ? top_3_predictions.filter(
+      item => typeof item?.class === 'string' && validScore(item.confidence)
+    ).slice(0, 3) : [];
+    for (const [index, item] of candidates.entries()) {
+      const row = document.createElement('div');
+      row.className = 'top3-item';
+      for (const [kind, value] of [['rank', index + 1], ['class', item.class.replace(/_/g, ' ')], ['conf', (item.confidence * 100).toFixed(1) + '%']]) {
+        const part = document.createElement('span');
+        part.className = 'top3-' + kind;
+        part.textContent = value;
+        row.append(part);
+      }
+      top3List.append(row);
     }
-    riskBadge.className = 'risk-badge ' + riskClass;
-    riskLabel.textContent = riskText;
-
-    // Top 3
-    top3List.innerHTML = '';
-    top_3_predictions.forEach((item, i) => {
-      const el = document.createElement('div');
-      el.className = 'top3-item';
-      el.innerHTML = `
-        <span class="top3-rank">${i + 1}</span>
-        <span class="top3-class">${item.class.replace(/_/g, ' ')}</span>
-        <span class="top3-conf">${(item.confidence * 100).toFixed(1)}%</span>
-      `;
-      top3List.appendChild(el);
-    });
-
-    // Severity bar
-    const sevWidth = Math.min(100, Math.max(0, (1 - confidence) * 100 * 1.5));
-    let sevColor;
-    if (sevWidth < 33) sevColor = 'var(--success)';
-    else if (sevWidth < 66) sevColor = 'var(--warning)';
-    else sevColor = 'var(--error)';
-    severityBar.style.width = sevWidth + '%';
-    severityBar.style.background = sevColor;
-
+    if (!candidates.length) top3List.textContent = 'No alternative scores were returned.';
     show(resultCard);
-    show(previewArea);
+    photoFeedback.textContent = riskLabel.textContent;
+    resultCard.focus();
   }
 
-  function animateValue(el, start, end, duration, formatter) {
-    const startTime = performance.now();
-    function update(currentTime) {
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
-      const current = Math.round(start + (end - start) * eased);
-      el.textContent = formatter(current);
-      if (progress < 1) requestAnimationFrame(update);
-    }
-    requestAnimationFrame(update);
-  }
-
-  // ── Error Handling ──────────────────────────────────────────
-  function showError(msg) {
-    errorDesc.textContent = msg || 'Please check your connection and try again.';
+  function showError(message) {
+    errorDesc.textContent = message;
     show(errorCard);
-    show(previewArea);
+    photoFeedback.textContent = 'Analysis did not complete.';
+    errorRetry.focus();
   }
 
   errorRetry.addEventListener('click', () => {
-    hide(errorCard);
     if (selectedFile) handleAnalyze();
-  });
-
-  // Legacy Puter.js loader removed; AI features are handled by Gemini layer.
-
-  // ── Generate AI Advisory ────────────────────────────────────
-  async function generateAdvisory(data) {
-    const { predicted_class, confidence } = data;
-
-    hide(advisoryPlaceholder);
-    show(typingIndicator);
-    hide(advisoryContent);
-    hide(advisoryError);
-    hide(advisoryActions);
-
-    try {
-      await loadPuterJS();
-
-      const prompt = `You are an expert agricultural advisor and plant pathologist.
-
-The detected crop disease is: ${predicted_class.replace(/_/g, ' ')}
-Confidence level: ${(confidence * 100).toFixed(1)}%
-
-Provide a comprehensive advisory in the following structured format. Use markdown headers and bullet points:
-
-## 🔬 Disease Explanation
-Brief description of what this disease is and how it affects crops.
-
-## 🔍 Common Causes
-List the primary causes (environmental, pathogenic, etc.)
-
-## 💊 Immediate Treatment
-Specific actionable steps the farmer should take right now.
-
-## 🌿 Organic Remedy
-Natural and organic treatment options available.
-
-## 🛡️ Prevention Strategy
-Long-term prevention measures to avoid recurrence.
-
-## ⏱️ Estimated Recovery Time
-Expected timeline for crop recovery with proper treatment.
-
-Keep it structured, concise, professional, and farmer-friendly. Use simple language.`;
-
-      const response = await puter.ai.chat(prompt, {
-        model: 'gpt-5-nano',
-        temperature: 0.3,
-      });
-
-      hide(typingIndicator);
-
-      // Parse response — handle both string and object
-      let text = '';
-      if (typeof response === 'string') {
-        text = response;
-      } else if (response && response.message && response.message.content) {
-        text = response.message.content;
-      } else if (response && typeof response.toString === 'function') {
-        text = response.toString();
-      }
-
-      if (!text || text.trim() === '' || text === '[object Object]') {
-        throw new Error('Empty response');
-      }
-
-      // Render markdown-ish content
-      advisoryContent.innerHTML = renderMarkdown(text);
-      show(advisoryContent);
-      show(advisoryActions);
-    } catch (err) {
-      console.error('AI Advisory failed:', err);
-      hide(typingIndicator);
-      show(advisoryError);
-    }
-  }
-
-  // ── Minimal Markdown Renderer ───────────────────────────────
-  function renderMarkdown(text) {
-    let html = text
-      // Escape HTML
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      // Headers
-      .replace(/^######\s+(.+)$/gm, '<h6>$1</h6>')
-      .replace(/^#####\s+(.+)$/gm, '<h5>$1</h5>')
-      .replace(/^####\s+(.+)$/gm, '<h4>$1</h4>')
-      .replace(/^###\s+(.+)$/gm, '<h3>$1</h3>')
-      .replace(/^##\s+(.+)$/gm, '<h2>$1</h2>')
-      .replace(/^#\s+(.+)$/gm, '<h1>$1</h1>')
-      // Bold
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      // Italic
-      .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      // Inline code
-      .replace(/`(.+?)`/g, '<code>$1</code>')
-      // Unordered list items
-      .replace(/^[-*]\s+(.+)$/gm, '<li>$1</li>')
-      // Numbered list items
-      .replace(/^\d+\.\s+(.+)$/gm, '<li>$1</li>')
-      // Paragraphs (double newline)
-      .replace(/\n\n/g, '</p><p>')
-      // Single newlines
-      .replace(/\n/g, '<br>');
-
-    // Wrap consecutive <li> in <ul>
-    html = html.replace(/((?:<li>.*?<\/li><br>?)+)/g, (match) => {
-      const items = match.replace(/<br>/g, '');
-      return '<ul>' + items + '</ul>';
-    });
-
-    return '<p>' + html + '</p>';
-  }
-
-  // ── Copy Advisory ───────────────────────────────────────────
-  copyAdvisory.addEventListener('click', () => {
-    const text = advisoryContent.innerText;
-    navigator.clipboard.writeText(text).then(() => {
-      toast('Advisory copied to clipboard!');
-    }).catch(() => {
-      toast('Failed to copy.');
-    });
-  });
-
-  // ── Download Advisory as Text (PDF-like) ────────────────────
-  downloadAdvisory.addEventListener('click', () => {
-    const text = advisoryContent.innerText;
-    const header = `AgriShield AI — Crop Disease Advisory Report\n${'='.repeat(48)}\nGenerated: ${new Date().toLocaleString()}\nDisease: ${lastPrediction?.predicted_class || 'Unknown'}\nConfidence: ${lastPrediction ? (lastPrediction.confidence * 100).toFixed(1) + '%' : 'N/A'}\n${'='.repeat(48)}\n\n`;
-
-    const blob = new Blob([header + text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `agrishield-advisory-${Date.now()}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast('Advisory downloaded!');
   });
 
   // ── Init ────────────────────────────────────────────────────

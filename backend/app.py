@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from . import predict
 from .admin_access import require_admin
+from .inference_errors import InvalidCropImage, PredictionUnavailable
 from .insurance import config as insurance_config
 from .insurance import rainfall_monitor
 from .utils import setup_logging
@@ -51,6 +52,17 @@ async def health() -> Dict[str, Any]:
   }
 
 
+MAX_CROP_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+async def _read_crop_upload(file: UploadFile) -> bytes:
+  """Bound the route's read; the edge must separately cap multipart requests."""
+  contents = await file.read(MAX_CROP_UPLOAD_BYTES + 1)
+  if len(contents) > MAX_CROP_UPLOAD_BYTES:
+    raise HTTPException(status_code=413, detail="Crop images must be at most 10 MiB.")
+  return contents
+
+
 @app.post("/predict/enhanced")
 async def predict_enhanced(file: UploadFile = File(...)) -> JSONResponse:
   """Enhanced prediction endpoint with confidence threshold metadata."""
@@ -60,20 +72,19 @@ async def predict_enhanced(file: UploadFile = File(...)) -> JSONResponse:
       detail="Uploaded file must be an image.",
     )
 
+  contents = await _read_crop_upload(file)
   try:
-    contents = await file.read()
     result = predict.predict_image(image_bytes=contents)
     confidence = result.get("confidence", 0)
     result["confidence_percent"] = round(confidence * 100, 1)
     result["use_ml"] = confidence >= 0.40
     result["requires_vision_fallback"] = confidence < 0.40
     return JSONResponse(content=result)
-  except FileNotFoundError as exc:
-    logger.error("Model or dataset not found: %s", exc)
-    raise HTTPException(
-      status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-      detail=str(exc),
-    ) from exc
+  except InvalidCropImage as exc:
+    raise HTTPException(status_code=400, detail="Provide a readable JPG or PNG image.") from exc
+  except PredictionUnavailable as exc:
+    logger.warning("Crop prediction unavailable: %s", exc)
+    raise HTTPException(status_code=503, detail="Crop prediction unavailable.") from exc
   except Exception as exc:
     logger.exception("Enhanced prediction failed: %s", exc)
     raise HTTPException(
@@ -90,16 +101,15 @@ async def predict_endpoint(file: UploadFile = File(...)) -> JSONResponse:
       detail="Uploaded file must be an image.",
     )
 
+  contents = await _read_crop_upload(file)
   try:
-    contents = await file.read()
     result = predict.predict_image(image_bytes=contents)
     return JSONResponse(content=result)
-  except FileNotFoundError as exc:
-    logger.error("Model or dataset not found: %s", exc)
-    raise HTTPException(
-      status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-      detail=str(exc),
-    ) from exc
+  except InvalidCropImage as exc:
+    raise HTTPException(status_code=400, detail="Provide a readable JPG or PNG image.") from exc
+  except PredictionUnavailable as exc:
+    logger.warning("Crop prediction unavailable: %s", exc)
+    raise HTTPException(status_code=503, detail="Crop prediction unavailable.") from exc
   except Exception as exc:  # noqa: BLE001
     logger.exception("Prediction failed: %s", exc)
     raise HTTPException(

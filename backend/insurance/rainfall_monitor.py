@@ -1,3 +1,4 @@
+from calendar import isleap
 from typing import Dict, List, Tuple
 
 import pandas as pd
@@ -43,20 +44,33 @@ def load_rainfall_data() -> pd.DataFrame:
       "Expected either (Year,State,District,Rainfall_mm) or (date,state_name,actual)."
     )
 
-  df = df.dropna(subset=["date", "state_name", "actual"])
-  df["date"] = pd.to_datetime(df["date"], errors="coerce")
-  df = df.dropna(subset=["date"])
-  df["Year"] = df["date"].dt.year.astype(int)
-  df["State"] = df["state_name"].astype(str)
-  # No district column in this dataset; treat State as District for monitoring.
-  df["District"] = df["state_name"].astype(str)
-  df["Rainfall_mm"] = df["actual"].astype(float)
+  # Every valid date in a state-year must be represented once. Never treat
+  # missing daily readings or a partial current year as low rainfall.
+  df = df.loc[:, ["date", "state_name", "actual"]].copy()
+  df["date"] = pd.to_datetime(df["date"], format="%Y-%m-%d", errors="coerce")
+  df["State"] = df["state_name"].astype("string").str.strip()
+  df["Rainfall_mm"] = pd.to_numeric(df["actual"], errors="coerce")
+  df = df[df["date"].notna() & df["State"].notna() & df["State"].ne("")]
+  df["Year"] = df["date"].dt.year
+  valid_reading = df["Rainfall_mm"].ge(0) & df["Rainfall_mm"].lt(float("inf"))
+  df.loc[~valid_reading, "Rainfall_mm"] = float("nan")
 
-  yearly = (
-    df.groupby(["Year", "State", "District"], as_index=False)["Rainfall_mm"]
-    .sum()
-    .sort_values("Year")
+  # Repeated identical observations do not increase annual totals. A
+  # conflicting or missing observation invalidates the date and hence year.
+  df = df.drop_duplicates(subset=["State", "date", "Rainfall_mm"])
+  df.loc[df.duplicated(subset=["State", "date"], keep=False), "Rainfall_mm"] = float("nan")
+  daily = df.drop_duplicates(subset=["State", "date"])
+  totals = daily.groupby(["Year", "State"], as_index=False).agg(
+    Rainfall_mm=("Rainfall_mm", "sum"),
+    observed_days=("Rainfall_mm", "count"),
   )
+  expected_days = totals["Year"].map(lambda year: 366 if isleap(year) else 365)
+  yearly = totals.loc[totals["observed_days"].eq(expected_days)].copy()
+  # Existing downstream schema requires a district label. These are state
+  # aggregates, not district measurements.
+  yearly["District"] = yearly["State"]
+  yearly = yearly[["Year", "State", "District", "Rainfall_mm"]].sort_values("Year")
+
   return yearly
 
 
@@ -68,17 +82,21 @@ def compute_district_risks(df: pd.DataFrame) -> List[DistrictRisk]:
 
   for (state, district), group in grouped:
     group = group.sort_values("Year")
-    group["rolling_avg"] = group["Rainfall_mm"].rolling(window=10, min_periods=10).mean()
+    baseline = group["Rainfall_mm"].shift(1).rolling(window=10, min_periods=10).mean()
+    # One annual total per year is guaranteed by the loader. Require the
+    # immediately preceding ten calendar years and a nonzero denominator.
+    consecutive = group["Year"].diff().eq(1).rolling(window=10, min_periods=10).sum().eq(10)
+    group["rolling_avg"] = baseline.where(consecutive & baseline.gt(0))
     group["is_drought"] = (
       group["rolling_avg"].notna()
       & (group["Rainfall_mm"] < DROUGHT_THRESHOLD * group["rolling_avg"])
     )
 
     for idx, row in group.iterrows():
-      if pd.isna(row["rolling_avg"]):
+      if pd.isna(row["rolling_avg"]) or row["rolling_avg"] <= 0:
         continue
 
-      past = group[group["Year"] < row["Year"]]
+      past = group[(group["Year"] < row["Year"]) & group["rolling_avg"].notna()]
       if past.empty:
         historical_freq = 0.0
       else:
