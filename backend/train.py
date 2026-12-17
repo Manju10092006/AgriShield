@@ -8,6 +8,7 @@ import numpy as np
 import tensorflow as tf
 from sklearn.metrics import confusion_matrix
 
+from .artifact_manifest import ordered_names, write_manifest
 from .config import (
   ACCURACY_PLOT_PATH,
   CONFUSION_MATRIX_PATH,
@@ -193,7 +194,10 @@ def train(epochs: int, force: bool = False) -> None:
   train_gen, val_gen = create_generators(batch_size=BATCH_SIZE)
   num_classes = train_gen.num_classes
   class_indices = train_gen.class_indices
-  logger.info("Detected %d classes: %s", num_classes, list(class_indices.keys()))
+  class_names = ordered_names(class_indices)
+  if class_indices != val_gen.class_indices or len(class_names) != num_classes:
+    raise ValueError("Training and validation generator class mappings do not agree.")
+  logger.info("Detected %d classes: %s", num_classes, class_names)
 
   model = build_model(num_classes=num_classes)
 
@@ -223,6 +227,8 @@ def train(epochs: int, force: bool = False) -> None:
     logger.error(message)
     raise RuntimeError(message)
 
+  write_manifest(MODEL_PATH, class_indices)
+
   logger.info("Generating training history plots.")
   plot_history(history)
 
@@ -231,7 +237,6 @@ def train(epochs: int, force: bool = False) -> None:
   predictions = model.predict(val_gen)
   y_pred = np.argmax(predictions, axis=1)
   y_true = val_gen.classes
-  class_names = list(class_indices.keys())
   plot_confusion_matrix(y_true, y_pred, class_names)
   logger.info("Training artifacts saved under %s", Path(MODEL_PATH).parents[1])
   print("TRAINING COMPLETED SUCCESSFULLY")
