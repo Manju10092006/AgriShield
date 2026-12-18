@@ -86,10 +86,10 @@ async def predict_enhanced(file: UploadFile = File(...)) -> JSONResponse:
   except InvalidCropImage as exc:
     raise HTTPException(status_code=400, detail="Provide a readable JPG or PNG image.") from exc
   except PredictionUnavailable as exc:
-    logger.warning("Crop prediction unavailable: %s", exc)
+    logger.warning("crop_prediction outcome=unavailable route=enhanced")
     raise HTTPException(status_code=503, detail="Crop prediction unavailable.") from exc
   except Exception as exc:
-    logger.exception("Enhanced prediction failed: %s", exc)
+    logger.error("crop_prediction outcome=internal_error route=enhanced")
     raise HTTPException(
       status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
       detail="Prediction failed.",
@@ -111,10 +111,10 @@ async def predict_endpoint(file: UploadFile = File(...)) -> JSONResponse:
   except InvalidCropImage as exc:
     raise HTTPException(status_code=400, detail="Provide a readable JPG or PNG image.") from exc
   except PredictionUnavailable as exc:
-    logger.warning("Crop prediction unavailable: %s", exc)
+    logger.warning("crop_prediction outcome=unavailable route=standard")
     raise HTTPException(status_code=503, detail="Crop prediction unavailable.") from exc
   except Exception as exc:  # noqa: BLE001
-    logger.exception("Prediction failed: %s", exc)
+    logger.error("crop_prediction outcome=internal_error route=standard")
     raise HTTPException(
       status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
       detail="Prediction failed.",

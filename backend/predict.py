@@ -25,7 +25,7 @@ def _load_class_names() -> List[str]:
 def _load_model() -> tf.keras.Model:
   if not MODEL_PATH.exists():
     raise FileNotFoundError(f"Trained model not found at {MODEL_PATH}. Train the model first.")
-  logger.info("Loading model from %s", MODEL_PATH)
+  logger.info("crop_prediction model_load=started")
   model = tf.keras.models.load_model(MODEL_PATH, compile=False)
   return model
 

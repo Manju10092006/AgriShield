@@ -80,11 +80,25 @@ class InferenceBoundaryTests(unittest.TestCase):
       for route in ("/predict", "/predict/enhanced"):
         invalid = client.post(route, files={"file": ("bad.png", b"bad", "image/png")})
         self.assertEqual(invalid.status_code, 400)
-        with patch.object(prediction, "get_model_and_classes",
-                          side_effect=PredictionUnavailable("/local/secret/path")):
-          missing = client.post(route, files={"file": ("fixture.png", fixture_png(), "image/png")})
-        self.assertEqual(missing.status_code, 503)
-        self.assertEqual(missing.json(), {"detail": "Crop prediction unavailable."})
+        surface = "enhanced" if route.endswith("/enhanced") else "standard"
+        sensitive = "/private/example-model.h5"
+        for error, code, detail, outcome in (
+          (PredictionUnavailable(sensitive), 503, "Crop prediction unavailable.", "unavailable"),
+          (RuntimeError(sensitive), 500, "Prediction failed.", "internal_error"),
+        ):
+          with self.subTest(route=route, outcome=outcome):
+            with (
+              patch.object(prediction, "predict_image", side_effect=error),
+              self.assertLogs(module.logger, level="WARNING") as captured,
+            ):
+              response = client.post(route, files={"file": ("fixture.png", fixture_png(), "image/png")})
+            self.assertEqual(response.status_code, code)
+            self.assertEqual(response.json(), {"detail": detail})
+            self.assertEqual(len(captured.records), 1)
+            record = captured.records[0]
+            self.assertEqual(record.getMessage(), f"crop_prediction outcome={outcome} route={surface}")
+            self.assertIsNone(record.exc_info)
+            self.assertNotIn(sensitive, response.text)
 
   def test_upload_limit_rejects_both_routes_before_inference(self):
     from fastapi.testclient import TestClient
