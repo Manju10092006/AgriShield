@@ -8,42 +8,40 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to examination</a>
-<header class="mast"><div class="wrap mast-inner"><span class="brand"><span class="seal" aria-hidden="true">✳</span> AgriShield <span class="platform">/ BOTANICAL LAB</span></span><a href="#method">Method &amp; limits</a></div></header>
+<header class="mast"><div class="wrap mast-inner">
+  <a class="brand" href="/" aria-label="AgriShield home"><svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20C4 8 10 4 20 4c0 10-4 16-16 16Zm0 0 10-10"/></svg> AgriShield</a>
+  <nav aria-label="Workspace"><a href="/" class="home-link">Overview</a><a href="#main" aria-current="page">Crop examination</a></nav>
+  <a class="method-link" href="#method">Method</a>
+</div></header>
 <main class="wrap" id="main">
-<section class="intro" aria-labelledby="title">
-  <div class="axis" aria-hidden="true"></div>
-  <p class="meta">AG / 01 &nbsp; — &nbsp; CROP VISION</p>
-  <h1 id="title">Crop examination<span>.</span></h1>
-  <p>Inspect the leaf first. Then review the model’s ranked possibilities.</p>
-</section>
+<div class="titlebar"><h1>Crop examination</h1><p>JPG / PNG &nbsp;·&nbsp; 10 MB max.</p></div>
 <div class="bench">
   <section class="optic" aria-labelledby="photo-heading">
-    <div class="section-head"><h2 id="photo-heading">Image bench</h2><span class="meta">01 / INPUT</span></div>
-    <div id="dropzone" class="plate">
-      <div id="empty" class="plate-empty">
-        <svg aria-hidden="true" viewBox="0 0 220 160" width="160" height="116" fill="none"><path d="M20 47V22h25m130 0h25v25m0 66v25h-25m-130 0H20v-25" stroke="#639d80" stroke-width="2"/><circle cx="110" cy="80" r="48" stroke="#9bb9a8" stroke-dasharray="3 6"/><path d="M87 111c2-53 21-64 63-65-4 38-27 55-63 65Zm0 0 41-40m-23 23 19-3m-9-8 2-17" stroke="#285947" stroke-width="2" stroke-linecap="round"/></svg>
-        <span class="meta">ILLUSTRATION · NOT SPECIMEN DATA</span>
-        <strong>No photo on the bench</strong>
-        <span>Choose a file or drop it here.</span>
-      </div>
-      <div class="views" id="views" hidden>
-        <figure><figcaption>Primary photo · analysis input</figcaption><div class="viewport"><img id="primary-img" alt="Primary crop photo selected for analysis"></div></figure>
-        <figure id="compare-view" hidden><figcaption>Comparison photo · not analyzed</figcaption><div class="viewport"><img id="compare-img" alt="Comparison photo selected for visual inspection only"></div></figure>
-      </div>
-    </div>
+    <h2 class="visually-hidden" id="photo-heading">Image viewer</h2>
     <div class="controls">
       <button class="primary" id="choose" type="button">Choose photo</button>
       <button id="compare" type="button" hidden>Compare photo</button>
       <button id="zoom" type="button" aria-pressed="false" hidden>Zoom photos</button>
       <button id="clear" type="button" hidden>Clear</button>
     </div>
+    <div id="dropzone" class="plate">
+      <div id="empty" class="plate-empty">
+        <svg aria-hidden="true" viewBox="0 0 220 160" width="160" height="116" fill="none"><path d="M20 47V22h25m130 0h25v25m0 66v25h-25m-130 0H20v-25" stroke="#7b9291" stroke-width="2"/><circle cx="110" cy="80" r="48" stroke="#607175" stroke-dasharray="3 6"/><path d="M87 111c2-53 21-64 63-65-4 38-27 55-63 65Zm0 0 41-40m-23 23 19-3m-9-8 2-17" stroke="#a0ad9e" stroke-width="2" stroke-linecap="round"/></svg>
+        <strong>No photo selected</strong>
+        <span>Choose a leaf photo or drop it into the viewer.</span>
+      </div>
+      <div class="views" id="views" hidden>
+        <figure><figcaption>Primary photo · analysis input</figcaption><div class="viewport"><img id="primary-img" alt="Primary crop photo selected for analysis"></div></figure>
+        <figure id="compare-view" hidden><figcaption>Comparison photo · not analyzed</figcaption><div class="viewport"><img id="compare-img" alt="Comparison photo selected for visual inspection only"></div></figure>
+      </div>
+    </div>
     <input id="photo-file" type="file" accept="image/png,image/jpeg" hidden>
     <input id="compare-file" type="file" accept="image/png,image/jpeg" hidden>
     <p class="feedback" id="photo-feedback" role="status" aria-atomic="true"></p>
-    <div class="photo-foot"><span>JPG or PNG · up to 10 MB</span><span id="dimensions"></span></div>
+    <div class="photo-foot"><span>Original crop image · no model overlays</span><span id="dimensions"></span></div>
   </section>
   <section class="readout" aria-labelledby="result-heading">
-    <div class="section-head"><h2 id="result-heading">Evidence readout</h2><span class="meta">02 / REVIEW</span></div>
+    <h2 id="result-heading">Results</h2>
     <div class="readout-inner">
       <p class="api-status" id="api-status" role="status">Checking model connection…</p>
       <h3 id="result-title" tabindex="-1">Awaiting a photo</h3>
@@ -55,7 +53,7 @@
     <details id="method"><summary>Method, supported crops &amp; limits</summary><p>AgriShield’s API lists tomato, potato and pepper. The model ranks learned classes from the whole image. It does not mark affected areas, grade severity, or estimate future risk. Scores are model outputs, not calibrated probabilities. This service does not publish its running model version in the prediction response.</p><p>Compare images for your own inspection, not as a model test. Retake a blurry or obstructed photo. If you are unsure before taking action, seek advice from an agricultural specialist.</p></details>
   </section>
 </div>
-<footer><span>AGRISHIELD / CROP VISION</span><span>Photo-based examination · not a definitive diagnosis</span></footer>
+<footer>Photo-based classification does not provide a definitive diagnosis.</footer>
 </main>
 <script src="api-config.js"></script><script src="app.js"></script>
 </body>

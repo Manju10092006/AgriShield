@@ -1,62 +1,39 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="A photo-first crop examination workspace, with clear model limits and historical rainfall context.">
-  <title>AgriShield — Crop examination</title>
-  <link rel="stylesheet" href="./landing-assets/laboratory.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="AgriShield crop examination starts with a photograph and keeps model limits visible.">
+<title>AgriShield | Canopy Lab</title>
+<link rel="stylesheet" href="./landing-assets/laboratory.css">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="mast">
-    <a class="brand" href="./" aria-label="AgriShield home"><span aria-hidden="true" class="mark"></span> AgriShield</a>
-    <nav aria-label="Primary">
-      <a href="#method">The method</a>
-      <a href="./dashboard/">Open examination <span aria-hidden="true">↗︎</span></a>
-    </nav>
-  </header>
-  <main id="main">
-    <section class="hero" aria-labelledby="hero-title">
-      <picture class="botanical" aria-hidden="true">
-        <source media="(max-width: 660px)" srcset="./landing-assets/tomato-650.webp">
-        <img src="./landing-assets/tomato-1380.webp" alt="" width="1380" height="1379" fetchpriority="high">
-      </picture>
-      <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <div class="hero-copy shell">
-        <p class="eyebrow"><span></span> Botanical laboratory / Crop examination</p>
-        <h1 id="hero-title">Read the leaf.<br>Check the evidence.</h1>
-        <p class="intro">Start with a clear crop photograph. Review what the model suggests, what it cannot tell from the image, and what to check next.</p>
-        <a class="action" href="./dashboard/">Open crop examination <span aria-hidden="true">↗︎</span></a>
-      </div>
-      <div class="hero-caption shell"><span>Specimen image <span aria-hidden="true">/</span> Tomato leaf</span><span>Illustration only. No model result.</span></div>
-    </section>
-    <section class="method shell" id="method" aria-labelledby="method-title">
-      <div class="method-intro">
-        <p class="label">01 / Examination method</p>
-        <h2 id="method-title">A photograph is<br>the starting point.</h2>
-        <p>An image can show a visible pattern. It cannot establish the cause, the damage across a field, or what to apply. Use the result to narrow what you inspect next.</p>
-      </div>
-      <ol class="sequence">
-        <li><span aria-hidden="true">01</span><div><h3>Capture a useful image</h3><p>Use daylight, keep the leaf in focus, and avoid covering the affected area.</p></div></li>
-        <li><span aria-hidden="true">02</span><div><h3>Review the model’s suggestions</h3><p>A model score ranks possibilities. It is not a diagnosis, a calibrated probability, or a measure of severity.</p></div></li>
-        <li><span aria-hidden="true">03</span><div><h3>Check before acting</h3><p>Compare with other leaves and consult a local agricultural adviser if symptoms spread or the cause remains unclear.</p></div></li>
-      </ol>
-    </section>
-    <section class="context" aria-labelledby="context-title">
-      <div class="shell context-inner">
-        <div class="contours" aria-hidden="true"></div>
-        <div>
-          <p class="label">02 / Environmental context</p>
-          <h2 id="context-title">Rainfall belongs<br>in its own frame.</h2>
-          <p>State-level rainfall records are historical. They don’t represent current conditions on a particular farm. Insurance examples are simulations only and do not transfer money.</p>
-        </div>
-      </div>
-    </section>
-  </main>
-  <footer class="shell foot">
-    <strong>AgriShield</strong>
-    <p>Tomato leaf photograph: <a href="https://commons.wikimedia.org/wiki/File:Tomato_leaf.jpg">Muffet / Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; resized and displayed with a dark overlay.</p>
-  </footer>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast shell">
+  <a class="brand" href="./"><span aria-hidden="true"></span>AgriShield</a>
+  <nav aria-label="Primary"><a href="#method">Examination method</a><a href="./dashboard/">Open workspace <span aria-hidden="true">→</span></a></nav>
+</header>
+<main id="main" class="shell">
+  <section class="opening" aria-labelledby="title">
+    <div class="beam"><span>Canopy Lab</span><span>Crop examination / AgriShield</span></div>
+    <h1 id="title">Look closer before<br class="desktop-break"> you decide.</h1>
+    <figure class="window">
+      <picture><source media="(max-width: 660px)" srcset="./landing-assets/tomato-650.webp"><img src="./landing-assets/tomato-1380.webp" width="1380" height="1379" alt="Tomato leaf in daylight, with veins and surface detail visible" fetchpriority="high"></picture>
+      <figcaption><span>Tomato leaf in daylight</span><span>Reference photograph. Not a model result.</span></figcaption>
+    </figure>
+    <div class="entry">
+       <p>Examine a crop photo, review the model’s suggestions, and decide what to check next.</p>
+       <a class="action" href="./dashboard/">Start crop examination <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+  <section class="method" id="method" aria-labelledby="method-title">
+    <h2 id="method-title">The examination method</h2>
+    <ol><li><strong>Take one clear photograph.</strong> Use daylight and keep the affected area in focus.</li>
+    <li><strong>Compare the suggestions.</strong> Model scores rank possibilities. They do not measure severity or establish a diagnosis.</li>
+    <li><strong>Decide what to check next.</strong> Look at other leaves. Ask a local agricultural adviser if the cause is unclear or symptoms spread.</li></ol>
+    <aside aria-label="Rainfall and insurance limitations"><strong>Weather context has limits.</strong> State rainfall records are historical, not a forecast for a field. Insurance examples are simulations and don’t transfer money.</aside>
+  </section>
+</main>
+<footer class="shell foot"><strong>AgriShield</strong><p>Tomato leaf: <a href="https://commons.wikimedia.org/wiki/File:Tomato_leaf.jpg">Muffet / Wikimedia Commons</a>, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; resized and cropped in the browser.</p></footer>
 </body>
 </html>
