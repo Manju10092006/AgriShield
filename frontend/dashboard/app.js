@@ -10,8 +10,64 @@
   const items = { primary: null, compare: null };
   const revisions = { primary: 0, compare: 0 };
   let activeRequest = null;
+  let examinationDate = null;
+  const dateKey = 'agrishield.examination-dates.v1';
+  const saveDate = $('save-exam-date');
+  const historyStatus = $('exam-history-status');
+
+  function dates() {
+    const value = JSON.parse(localStorage.getItem(dateKey) ?? '[]');
+    if (!Array.isArray(value)) throw new Error('Invalid dates');
+    return [...new Set(value.filter(item => typeof item === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item)))]
+      .sort().reverse().slice(0, 14);
+  }
+
+  function showDates(message) {
+    const list = $('exam-dates');
+    list.replaceChildren();
+    try {
+      const saved = dates();
+      for (const date of saved) {
+        const row = document.createElement('li');
+        const time = document.createElement('time');
+        time.dateTime = time.textContent = date;
+        row.append(time);
+        list.append(row);
+      }
+      historyStatus.textContent = message || (saved.length ? 'Up to 14 recent dates are kept.' : 'No dates saved.');
+    } catch {
+      historyStatus.textContent = message || 'Saved dates could not be read on this browser.';
+    }
+  }
+
+  saveDate.onclick = () => {
+    if (!examinationDate) return;
+    try {
+      const saved = [...new Set([examinationDate, ...dates()])].sort().reverse().slice(0, 14);
+      localStorage.setItem(dateKey, JSON.stringify(saved));
+      showDates('Examination date saved on this browser.');
+    } catch {
+      showDates('Could not save the date on this browser.');
+    }
+  };
+
+  $('clear-exam-dates').onclick = () => {
+    if (!window.confirm('Clear all saved examination dates from this browser?')) return;
+    try {
+      localStorage.removeItem(dateKey);
+      showDates('Saved examination dates cleared.');
+    } catch {
+      showDates('Could not clear saved dates on this browser.');
+    }
+  };
+  window.addEventListener('storage', event => {
+    if (event.key === dateKey || event.key === null) showDates();
+  });
+  showDates();
 
   function readout(title, detail) {
+    examinationDate = null;
+    saveDate.disabled = true;
     $('result-title').textContent = title;
     $('result-detail').textContent = detail;
     results.replaceChildren();
@@ -137,6 +193,10 @@
       results.append(row);
     }
     results.hidden = false;
+    const now = new Date();
+    const localPart = number => String(number).padStart(2, '0');
+    examinationDate = `${now.getFullYear()}-${localPart(now.getMonth() + 1)}-${localPart(now.getDate())}`;
+    saveDate.disabled = false;
   }
   analyze.onclick = async () => {
     if (!items.primary || activeRequest) return;

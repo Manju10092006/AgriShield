@@ -50,6 +50,14 @@
       <button class="primary analyze" disabled id="analyze" type="button">Analyze crop photo <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13L13 3M5 3h8v8"/></svg></button>
       <p class="note">Only the primary photo is sent to the configured API when you choose Analyze; the comparison stays on this device.</p>
     </div>
+    <details id="exam-history">
+      <summary>Examination dates on this browser</summary>
+      <p>Save a date after a completed examination to keep a simple check-in log. No photo, filename, crop label, or model score is saved. Anyone using this browser profile can see the dates.</p>
+      <button type="button" id="save-exam-date" disabled>Save examination date</button>
+      <ul id="exam-dates" aria-label="Saved examination dates"></ul>
+      <button type="button" id="clear-exam-dates">Clear saved dates</button>
+      <p id="exam-history-status" role="status">No dates saved.</p>
+    </details>
     <details id="method"><summary>Method, supported crops &amp; limits</summary><p>AgriShield’s API lists tomato, potato and pepper. The model ranks learned classes from the whole image. It does not mark affected areas, grade severity, or estimate future risk. Scores are model outputs, not calibrated probabilities. This service does not publish its running model version in the prediction response.</p><p>Compare images for your own inspection, not as a model test. Retake a blurry or obstructed photo. If you are unsure before taking action, seek advice from an agricultural specialist.</p></details>
   </section>
 </div>
