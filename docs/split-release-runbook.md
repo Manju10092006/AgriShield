@@ -30,7 +30,9 @@ exercise synthetic route behavior and the static build, not hosted inference.
    `model_loaded` can be false before the first inference. Do not use this
    field as a substitute for a functional test.
 3. For inference, check the trusted model/manifest pair against
-   [the artifact contract](model-artifact.md). Send an approved non-private
+   [the artifact contract and offline preflight](model-artifact.md), including
+   exact label order against the retained training index export. A preflight
+   pass does not confirm inference. Send an approved non-private
    fixture from the preview browser. Verify the intended API origin is used,
    a usable response matches the expected schema and the UI renders only
    returned scores. Also check a benign invalid image; it must show a
