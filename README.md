@@ -61,3 +61,5 @@ Synthetic route tests use a reduced cap and do not require trained artifacts:
 ```sh
 python -m unittest discover -s tests
 ```
+
+For staging checks and incident recovery, see the [split release runbook](docs/split-release-runbook.md).
