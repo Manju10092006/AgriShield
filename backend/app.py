@@ -1,9 +1,11 @@
 import os
 from pathlib import Path
+from threading import Lock
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from . import predict
@@ -56,6 +58,21 @@ async def health() -> Dict[str, Any]:
 
 
 MAX_CROP_UPLOAD_BYTES = 10 * 1024 * 1024
+_prediction_slot = Lock()
+
+
+class _PredictionBusy(Exception):
+  pass
+
+
+def _predict_in_worker(contents: bytes) -> Dict[str, Any]:
+  # Keep the permit in the worker until native inference is actually done.
+  if not _prediction_slot.acquire(blocking=False):
+    raise _PredictionBusy
+  try:
+    return predict.predict_image(image_bytes=contents)
+  finally:
+    _prediction_slot.release()
 
 
 async def _read_crop_upload(file: UploadFile) -> bytes:
@@ -77,7 +94,7 @@ async def predict_enhanced(file: UploadFile = File(...)) -> JSONResponse:
 
   contents = await _read_crop_upload(file)
   try:
-    result = predict.predict_image(image_bytes=contents)
+    result = await run_in_threadpool(_predict_in_worker, contents)
     confidence = result.get("confidence", 0)
     result["confidence_percent"] = round(confidence * 100, 1)
     result["use_ml"] = confidence >= 0.40
@@ -85,6 +102,10 @@ async def predict_enhanced(file: UploadFile = File(...)) -> JSONResponse:
     return JSONResponse(content=result)
   except InvalidCropImage as exc:
     raise HTTPException(status_code=400, detail="Provide a readable JPG or PNG image.") from exc
+  except _PredictionBusy as exc:
+    raise HTTPException(
+      status_code=503, detail="Crop prediction busy. Please retry.", headers={"Retry-After": "2"}
+    ) from exc
   except PredictionUnavailable as exc:
     logger.warning("crop_prediction outcome=unavailable route=enhanced")
     raise HTTPException(status_code=503, detail="Crop prediction unavailable.") from exc
@@ -106,10 +127,14 @@ async def predict_endpoint(file: UploadFile = File(...)) -> JSONResponse:
 
   contents = await _read_crop_upload(file)
   try:
-    result = predict.predict_image(image_bytes=contents)
+    result = await run_in_threadpool(_predict_in_worker, contents)
     return JSONResponse(content=result)
   except InvalidCropImage as exc:
     raise HTTPException(status_code=400, detail="Provide a readable JPG or PNG image.") from exc
+  except _PredictionBusy as exc:
+    raise HTTPException(
+      status_code=503, detail="Crop prediction busy. Please retry.", headers={"Retry-After": "2"}
+    ) from exc
   except PredictionUnavailable as exc:
     logger.warning("crop_prediction outcome=unavailable route=standard")
     raise HTTPException(status_code=503, detail="Crop prediction unavailable.") from exc
