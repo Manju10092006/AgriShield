@@ -216,7 +216,14 @@
       } else if (!response.ok) {
         readout('Prediction unavailable', 'The service could not analyze this photo. Your photo is still selected; try again later.');
       } else {
-        const data = await response.json();
+        let data;
+        try {
+          data = await response.json();
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          // A successful HTTP response can still contain an unreadable result.
+          // Use the same recovery state as a response with an unusable schema.
+        }
         if (request !== activeRequest) return;
         display(data);
       }
