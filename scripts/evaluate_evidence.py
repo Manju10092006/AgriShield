@@ -6,6 +6,16 @@ import math
 from pathlib import Path
 
 
+def unique_object(pairs):
+    """Reject ambiguous JSON instead of silently accepting the last value."""
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate JSON object field")
+        obj[key] = value
+    return obj
+
+
 def summarize(data):
     if not isinstance(data, dict) or set(data) != {"labels", "rows"}:
         raise ValueError("expected labels and rows")
@@ -61,7 +71,7 @@ def main():
             raw = file.read(2_000_001)
         if len(raw) > 2_000_000:
             raise ValueError("fixture exceeds 2 MB")
-        result = summarize(json.loads(raw))
+        result = summarize(json.loads(raw, object_pairs_hook=unique_object))
     except (OSError, ValueError, RecursionError) as error:
         parser.exit(2, f"Invalid fixture: {error}\n")
     print(json.dumps(result, indent=2, allow_nan=False))

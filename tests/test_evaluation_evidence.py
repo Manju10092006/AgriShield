@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from scripts.evaluate_evidence import summarize
@@ -41,3 +42,21 @@ class EvaluationEvidenceTests(unittest.TestCase):
         output = subprocess.check_output(
             [sys.executable, "scripts/evaluate_evidence.py", str(FIXTURE)], cwd=ROOT)
         self.assertEqual(json.loads(output)["evidence"], "synthetic fixture only")
+
+    def test_cli_rejects_duplicate_fields_before_reporting_metrics(self):
+        fixtures = [
+            '{"labels":["a","b"],"labels":["b","a"],"rows":[{"actual":"a","probabilities":[1,0]}]}',
+            '{"labels":["a","b"],"rows":[{"actual":"a","actual":"b","probabilities":[1,0]}]}',
+            '{"labels":["a","b"],"rows":[{"actual":"a","probabilities":[0,1],"probabilities":[1,0]}]}',
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / "ambiguous.json"
+            for raw in fixtures:
+                with self.subTest(raw=raw):
+                    fixture.write_text(raw, encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, "scripts/evaluate_evidence.py", str(fixture)],
+                        cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("duplicate JSON object field", result.stderr)

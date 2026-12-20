@@ -22,3 +22,7 @@ manifest, class counts and validity checks, and a recorded model/manifest hash,
 dataset provenance, evaluation limitations and split policy. Report uncertainty,
 unsupported classes and abstention separately. This fixture does not validate
 those release prerequisites, calibrate confidence, or choose a decision policy.
+
+The CLI rejects repeated JSON object keys before reporting metrics. This avoids
+silently scoring only the last of two class lists, expected labels, or probability
+vectors. It does not establish sample uniqueness or train/test separation.
