@@ -214,7 +214,18 @@
       if ([400, 413, 415, 422].includes(response.status)) {
         readout('Photo not accepted', 'This photo could not be analyzed. Try a smaller, clearer JPG or PNG.');
       } else if (!response.ok) {
-        readout('Prediction unavailable', 'The service could not analyze this photo. Your photo is still selected; try again later.');
+        let busy = false;
+        // A generic 503 (including one from a proxy) is not a prediction-capacity response.
+        if (response.status === 503 && /^[1-9]\d*$/.test(response.headers.get('Retry-After') || '')) {
+          const error = await response.json().catch(() => null);
+          busy = error?.detail === 'Crop prediction busy. Please retry.';
+        }
+        if (request !== activeRequest) return;
+        if (busy) {
+          readout('Prediction service busy', 'Another scan is in progress. Your photo is still selected; wait a moment, then try again.');
+        } else {
+          readout('Prediction unavailable', 'The service could not analyze this photo. Your photo is still selected; try again later.');
+        }
       } else {
         let data;
         try {

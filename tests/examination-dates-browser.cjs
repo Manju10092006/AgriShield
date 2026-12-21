@@ -25,15 +25,23 @@ const key = 'agrishield.examination-dates.v1';
       await page.clock.setFixedTime(new Date(2026, 5, 20, 12));
       const errors = [];
       let status = 503;
+      let capacity = true;
+      let submissions = 0;
       page.on('pageerror', error => errors.push(error));
       await page.route('**/*', route => {
         const url = route.request().url();
         if (url.startsWith(base + '/')) return route.continue();
         const headers = { 'access-control-allow-origin': base };
         if (url === 'https://api.example.invalid/health') return route.fulfill({ json: {}, headers });
-        if (url === 'https://api.example.invalid/predict') return route.fulfill({
-          status, headers, json: status === 200 ? { predicted_class: 'synthetic', confidence: .45 } : {},
-        });
+        if (url === 'https://api.example.invalid/predict') {
+          submissions++;
+          return route.fulfill({
+            status, headers: { ...headers, 'access-control-expose-headers': 'Retry-After',
+              ...(status === 503 ? { 'retry-after': '2' } : {}) },
+            json: status === 200 ? { predicted_class: 'synthetic', confidence: .45 }
+              : { detail: capacity ? 'Crop prediction busy. Please retry.' : 'Crop prediction unavailable.' },
+          });
+        }
         return route.abort();
       });
       await page.goto(base);
@@ -63,8 +71,17 @@ const key = 'agrishield.examination-dates.v1';
       await page.locator('#clear').press('Enter');
       assert(await page.locator('#choose').evaluate(el => el === document.activeElement));
       await page.locator('#photo-file').setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
-      await analyze.click();
+      await analyze.press('Enter');
+      const busy = page.getByRole('heading', { name: 'Prediction service busy' });
+      await busy.waitFor();
+      assert(await busy.evaluate(el => el === document.activeElement));
+      assert(await analyze.isEnabled());
+      assert(await save.isDisabled());
+      assert.equal(submissions, 1);
+      capacity = false;
+      await analyze.press('Enter');
       await page.getByRole('heading', { name: 'Prediction unavailable' }).waitFor();
+      assert.equal(submissions, 2);
       assert(await save.isDisabled());
       status = 200;
       await analyze.click();

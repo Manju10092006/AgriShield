@@ -40,9 +40,13 @@ class PredictionCapacityTests(unittest.TestCase):
             health = await asyncio.wait_for(client.get("/health"), 2)
             self.assertEqual(health.status_code, 200)
             for route in ("/predict/enhanced", "/predict"):
-              busy = await asyncio.wait_for(client.post(route, files=files), 2)
+              busy = await asyncio.wait_for(client.post(
+                route, files=files, headers={"Origin": "http://localhost:8000"}
+              ), 2)
               self.assertEqual(busy.status_code, 503)
               self.assertEqual(busy.headers["Retry-After"], "2")
+              self.assertEqual(busy.headers["Access-Control-Expose-Headers"], "Retry-After")
+              self.assertEqual(busy.headers["Access-Control-Allow-Origin"], "http://localhost:8000")
               self.assertEqual(busy.json(), {"detail": "Crop prediction busy. Please retry."})
             self.assertEqual(calls, [image])
           finally:
