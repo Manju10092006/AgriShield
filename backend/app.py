@@ -58,6 +58,17 @@ async def health() -> Dict[str, Any]:
   }
 
 
+@app.get("/ready/model")
+async def model_readiness() -> JSONResponse:
+  """Report this worker's validated, cached model pair without loading it."""
+  ready = predict._MODEL is not None and predict._CLASS_NAMES is not None
+  return JSONResponse(
+    status_code=200 if ready else 503,
+    content={"status": "ready" if ready else "not_loaded"},
+    headers={"Cache-Control": "no-store"},
+  )
+
+
 MAX_CROP_UPLOAD_BYTES = 10 * 1024 * 1024
 _prediction_slot = Lock()
 

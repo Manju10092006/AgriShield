@@ -43,6 +43,12 @@ assets to run real prediction.
   is bundled in this repository. Verify the model and label order using the
   training release, and confirm inference with an approved fixture before
   release. `/health` is a process check, not proof that inference works.
+  Keep `/health` as Render's process check. `GET /ready/model` reports whether
+  the responding worker has cached a validated model and label pair. It returns
+  503 with `not_loaded` before the first validated load or after restart; it
+  returns 200 with `ready` once the pair is cached. It never loads the model,
+  can report ready while inference is busy, and does not verify inference success
+  or accuracy. Do not use it as the process check on a lazy-loading deployment.
   Operator routes remain disabled by default.
 
 ### Crop upload boundary

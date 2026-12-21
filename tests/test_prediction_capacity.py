@@ -12,6 +12,33 @@ from test_inference_boundary import fixture_png
 
 
 class PredictionCapacityTests(unittest.TestCase):
+  def test_model_readiness_distinguishes_cold_partial_and_warm_workers(self):
+    async def exercise():
+      module = import_module("backend.app")
+      blocked = AssertionError("readiness must not load the model or infer")
+      async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async def check(expected_code, expected_status):
+          response = await client.get("/ready/model")
+          self.assertEqual(response.status_code, expected_code)
+          self.assertEqual(response.json(), {"status": expected_status})
+          self.assertEqual(response.headers["Cache-Control"], "no-store")
+
+        with patch.object(module.predict, "_MODEL", None, create=True), patch.object(
+          module.predict, "_CLASS_NAMES", None, create=True
+        ), patch.object(
+          module.predict, "get_model_and_classes", side_effect=blocked, create=True
+        ), patch.object(module.predict, "predict_image", side_effect=blocked):
+          self.assertEqual((await client.get("/health")).status_code, 200)
+          await check(503, "not_loaded")
+          module.predict._MODEL = object()
+          await check(503, "not_loaded")
+          module.predict._CLASS_NAMES = ["fixture"]
+          with module._prediction_slot:
+            await check(200, "ready")
+          module.predict._MODEL = None
+          await check(503, "not_loaded")
+    asyncio.run(exercise())
+
   def test_liveness_and_both_crop_routes_share_one_worker(self):
     async def exercise():
       loop = asyncio.get_running_loop()
