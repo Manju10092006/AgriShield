@@ -18,7 +18,13 @@ records and stubs model inference and the monitor; it never initiates a payout.
 ```sh
 python -m pip install fastapi httpx python-multipart pandas
 python -m unittest discover -s tests -v
+node --test tests/dashboard-rank-contract.cjs
 ```
+
+The Node fixture exercises the crop examination handlers with synthetic results.
+When supplied, ranked details must agree with the leading prediction; malformed
+or contradictory rankings make the result unavailable without clearing the
+selected photo. No real model or live service is involved.
 
 The focused test suite does not require TensorFlow or a trained model. The full
 application still needs the dependencies in `requirements.txt` and its model

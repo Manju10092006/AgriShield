@@ -170,8 +170,27 @@
 
   const score = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
   const name = value => value.replace(/_+/g, ' ').trim();
+  function rankedResult(data) {
+    if (typeof data?.predicted_class !== 'string' || !name(data.predicted_class) || !score(data.confidence)) return null;
+    const supplied = data.top_3_predictions;
+    if (!Object.hasOwn(data, 'top_3_predictions')) {
+      return [{ class: data.predicted_class, confidence: data.confidence }];
+    }
+    if (!Array.isArray(supplied) || supplied.length < 1 || supplied.length > 3) return null;
+    const names = new Set();
+    for (const [index, item] of supplied.entries()) {
+      if (typeof item?.class !== 'string' || !name(item.class) || !score(item.confidence)) return null;
+      const label = name(item.class);
+      if (names.has(label) || (index && item.confidence > supplied[index - 1].confidence)) return null;
+      names.add(label);
+    }
+    if (supplied[0].class !== data.predicted_class || supplied[0].confidence !== data.confidence) return null;
+    return supplied;
+  }
+
   function display(data) {
-    if (typeof data?.predicted_class !== 'string' || !name(data.predicted_class) || !score(data.confidence)) {
+    const ranked = rankedResult(data);
+    if (!ranked) {
       readout('Result unavailable', 'The service did not return a usable model result. Try again.');
       return;
     }
@@ -179,11 +198,6 @@
     readout(uncertain ? 'Inconclusive result' : name(data.predicted_class), uncertain
       ? 'The leading score is below the workspace’s 60% review threshold. Try a clearer image or seek advice before acting. This threshold is not a validated accuracy measure.'
       : 'The model ranks this class highest. Model scores are not calibrated probabilities, disease severity, or future risk.');
-    const supplied = Array.isArray(data.top_3_predictions) ? data.top_3_predictions.filter(
-      item => typeof item?.class === 'string' && name(item.class) && score(item.confidence)
-    ) : [];
-    const ranked = supplied.length ? supplied.slice(0, 3).sort((a, b) => b.confidence - a.confidence)
-      : [{ class: data.predicted_class, confidence: data.confidence }];
     for (const item of ranked) {
       const row = document.createElement('li');
       row.append(document.createTextNode(name(item.class)));
