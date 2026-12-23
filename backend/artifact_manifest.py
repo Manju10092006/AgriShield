@@ -33,10 +33,11 @@ def ordered_names(class_indices: dict[str, int]) -> list[str]:
   return _validate_names(sorted(class_indices, key=class_indices.__getitem__))
 
 
-def write_manifest(model_path: Path, class_indices: dict[str, int]) -> None:
-  names = ordered_names(class_indices)
-  payload = {"version": 1, "weights_sha256": model_digest(model_path), "class_names": names}
-  target = manifest_path(model_path)
+def training_indices_path(model_path: Path) -> Path:
+  return model_path.with_suffix(".training-class-indices.json")
+
+
+def _write_json(target: Path, payload: dict) -> None:
   temporary = None
   try:
     with NamedTemporaryFile("w", encoding="utf-8", dir=target.parent, delete=False) as stream:
@@ -47,6 +48,26 @@ def write_manifest(model_path: Path, class_indices: dict[str, int]) -> None:
   finally:
     if temporary is not None:
       temporary.unlink(missing_ok=True)
+
+
+def write_manifest(model_path: Path, class_indices: dict[str, int]) -> None:
+  names = ordered_names(class_indices)
+  payload = {"version": 1, "weights_sha256": model_digest(model_path), "class_names": names}
+  _write_json(manifest_path(model_path), payload)
+
+
+def write_training_release(model_path: Path, class_indices: dict[str, int]) -> None:
+  """Export the original generator mapping before recording the serving manifest."""
+  names = ordered_names(class_indices)
+  payload = {"version": 1, "weights_sha256": model_digest(model_path), "class_names": names}
+  # Validate both serialized files before writing; the preflight bounds both.
+  for record in (class_indices, payload):
+    if len((json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode("utf-8")) > 64 * 1024:
+      raise ValueError("Training release metadata exceeds configured size limit.")
+  # Retain the actual training generator's mapping, not reconstructed labels.
+  # Only individually atomic writes; publish the immutable pair after preflight.
+  _write_json(training_indices_path(model_path), class_indices)
+  _write_json(manifest_path(model_path), payload)
 
 
 def _unique_keys(pairs):

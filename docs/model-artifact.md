@@ -6,9 +6,16 @@ on an immutable/read-only inference filesystem. The digest matches the exact
 weights bytes; it does not authenticate an untrusted manifest or make HDF5
 deserialization safe for user-provided models.
 
-The training export writes schema version 1, the weights' SHA-256,
-and class names in actual training generator index order. Retain the two files
-together; runtime dataset directories are unnecessary and never supply labels.
+New training runs export schema version 1, the weights' SHA-256, and class
+names in actual training generator index order. They also write
+`models/crop_disease_model.training-class-indices.json` directly from the
+validated training generator's `class_indices`, rather than deriving it
+from the serving manifest. Retain all three files in the completed run's
+trusted, immutable release record; runtime dataset directories are unnecessary
+and never supply labels. The mapping is for offline release checks, not runtime
+loading. Metadata files are written atomically individually, not as a
+transaction; use the offline preflight before transferring or publishing the
+completed release, and never overwrite files on a serving worker.
 Legacy weights without the original generator index mapping must remain
 unavailable; do not recreate labels from current folder order.
 The loader checks the pair before attempting deserialization and verifies the
@@ -17,6 +24,24 @@ through a new deployment and worker restart rather than modifying files in place
 
 No trained weights, original class mapping, or model-quality evidence ships with
 this change. Synthetic tests prove label binding and unavailable behavior only.
+The training path names PlantVillage, but this repository provides no verified
+dataset source/version, license or redistribution grant, input file inventory,
+training revision or retained run record. Do not infer rights from the folder
+name or reconstruct historical indices from the manifest. Before training or
+releasing a real model, retain the exact authorized source and rights record,
+immutable dataset inventory and split, training code revision/configuration,
+model bytes and mapping from the same completed run. The index export proves
+label pairing with the preflight; it does not authenticate provenance.
+
+## Internal validation
+
+Training uses random flips, zoom and rotation. Validation uses a separate
+rescale-only generator with the same configured directory split and no shuffle,
+so repeated validation visits do not introduce random image transforms and
+prediction rows remain aligned with the validation class labels. This is still
+an internal split of the same source dataset, not an independent field holdout.
+The directory split alone does not establish source-group or near-duplicate
+separation. Do not report its scores as independent diagnostic accuracy.
 
 ## Offline release preflight
 

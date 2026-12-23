@@ -8,7 +8,7 @@ import numpy as np
 import tensorflow as tf
 from sklearn.metrics import confusion_matrix
 
-from .artifact_manifest import ordered_names, write_manifest
+from .artifact_manifest import ordered_names, write_training_release
 from .config import (
   ACCURACY_PLOT_PATH,
   CONFUSION_MATRIX_PATH,
@@ -27,15 +27,20 @@ def create_generators(batch_size: int) -> Tuple[tf.keras.preprocessing.image.Dir
   if not PLANTVILLAGE_DIR.exists():
     raise FileNotFoundError(f"Dataset directory not found: {PLANTVILLAGE_DIR}")
 
-  datagen = tf.keras.preprocessing.image.ImageDataGenerator(
+  train_datagen = tf.keras.preprocessing.image.ImageDataGenerator(
     rescale=1.0 / 255.0,
     validation_split=VALIDATION_SPLIT,
     horizontal_flip=True,
     zoom_range=0.2,
     rotation_range=20,
   )
+  # Evaluate the original validation photos, not randomly augmented variants.
+  val_datagen = tf.keras.preprocessing.image.ImageDataGenerator(
+    rescale=1.0 / 255.0,
+    validation_split=VALIDATION_SPLIT,
+  )
 
-  train_gen = datagen.flow_from_directory(
+  train_gen = train_datagen.flow_from_directory(
     PLANTVILLAGE_DIR,
     target_size=IMAGE_SIZE,
     batch_size=batch_size,
@@ -43,7 +48,7 @@ def create_generators(batch_size: int) -> Tuple[tf.keras.preprocessing.image.Dir
     subset="training",
   )
 
-  val_gen = datagen.flow_from_directory(
+  val_gen = val_datagen.flow_from_directory(
     PLANTVILLAGE_DIR,
     target_size=IMAGE_SIZE,
     batch_size=batch_size,
@@ -227,7 +232,7 @@ def train(epochs: int, force: bool = False) -> None:
     logger.error(message)
     raise RuntimeError(message)
 
-  write_manifest(MODEL_PATH, class_indices)
+  write_training_release(MODEL_PATH, class_indices)
 
   logger.info("Generating training history plots.")
   plot_history(history)

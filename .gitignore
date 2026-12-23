@@ -38,3 +38,4 @@ datasets/
 
 # Model release metadata is distributed with the matching trusted model.
 models/*.manifest.json
+models/*.training-class-indices.json

@@ -5,7 +5,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from backend.artifact_manifest import manifest_path, write_manifest
+from backend.artifact_manifest import (manifest_path, training_indices_path,
+                                       write_manifest, write_training_release)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,27 @@ class ModelReleasePreflightTests(unittest.TestCase):
         self.assertEqual(self.invoke(0), {
             "artifact_check": "passed", "class_count": 2, "inference": "not_checked",
         })
+
+    def test_training_export_preserves_generator_mapping_and_passes_preflight(self):
+        mapping = {"first": 1, "second": 0}
+        write_training_release(self.weights, mapping)
+        self.indices = training_indices_path(self.weights)
+        self.assertEqual(json.loads(self.indices.read_text(encoding="utf-8")), mapping)
+        self.assertEqual(self.invoke(0)["class_count"], 2)
+
+        # Fixed original mapping catches a serving-only label-order change.
+        write_manifest(self.weights, {"first": 0, "second": 1})
+        self.assertEqual(self.invoke(2)["reason"], "training_label_order_mismatch")
+
+    def test_invalid_training_export_leaves_previous_metadata_untouched(self):
+        write_training_release(self.weights, {"second": 0, "first": 1})
+        targets = [manifest_path(self.weights), training_indices_path(self.weights)]
+        original = [path.read_bytes() for path in targets]
+        for mapping in ({"first": True}, {"first": 1}, {"a" * 65537: 0}):
+            with self.subTest():
+                with self.assertRaises(ValueError):
+                    write_training_release(self.weights, mapping)
+                self.assertEqual([path.read_bytes() for path in targets], original)
 
     def test_same_bytes_and_label_set_wrong_manifest_order_blocks(self):
         write_manifest(self.weights, {"first": 0, "second": 1})
