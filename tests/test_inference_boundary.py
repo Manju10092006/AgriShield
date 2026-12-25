@@ -100,6 +100,29 @@ class InferenceBoundaryTests(unittest.TestCase):
             self.assertIsNone(record.exc_info)
             self.assertNotIn(sensitive, response.text)
 
+  def test_threshold_decisions_use_unrounded_valid_probabilities(self):
+    from fastapi.testclient import TestClient
+    from importlib import import_module
+    import test_admin_access
+    module = import_module("backend.app")
+    names = ["fixture-a", "fixture-b", "fixture-c"]
+    with TestClient(test_admin_access.app) as client, patch.object(module, "predict", prediction):
+      for scores, expected_ml in (([0.39996, 0.35, 0.25004], False),
+                                  ([0.4, 0.35, 0.25], True),
+                                  ([0.40004, 0.35, 0.24996], True)):
+        model = SimpleNamespace(predict=Mock(return_value=[scores]))
+        with patch.object(prediction, "get_model_and_classes", return_value=(model, names)):
+          for route in ("/predict", "/predict/enhanced"):
+            with self.subTest(route=route, score=scores[0]):
+              response = client.post(route, files={"file": ("fixture.png", fixture_png(), "image/png")})
+              self.assertEqual(response.status_code, 200)
+              result = response.json()
+              self.assertEqual(result["confidence"], scores[0])
+              self.assertEqual([p["confidence"] for p in result["top_3_predictions"]], scores)
+              if route.endswith("/enhanced"):
+                self.assertEqual(result["use_ml"], expected_ml)
+                self.assertEqual(result["requires_vision_fallback"], not expected_ml)
+
   def test_upload_limit_rejects_both_routes_before_inference(self):
     from fastapi.testclient import TestClient
     from importlib import import_module

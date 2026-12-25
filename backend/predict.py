@@ -87,17 +87,18 @@ def predict_image(image_path: Optional[Path] = None, image_bytes: Optional[bytes
   ):
     raise PredictionUnavailable("Model did not supply valid class probabilities.")
 
+  # Keep raw validated scores for threshold decisions; round only at display time.
   top_indices = probs.argsort()[-3:][::-1]
 
   top_3 = [
-    {"class": class_names[i], "confidence": float(round(probs[i], 4))}
+    {"class": class_names[i], "confidence": float(probs[i])}
     for i in top_indices
   ]
 
   best_idx = int(top_indices[0])
   result: Dict[str, Any] = {
     "predicted_class": class_names[best_idx],
-    "confidence": float(round(probs[best_idx], 4)),
+    "confidence": float(probs[best_idx]),
     "top_3_predictions": top_3,
   }
   return result
