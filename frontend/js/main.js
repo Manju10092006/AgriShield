@@ -802,16 +802,19 @@
 
     // File handling
     function handleFile(file) {
-      if (!file) return;
+      if (!file || isAnalyzing) return;
       const valid = ['image/png', 'image/jpeg', 'image/jpg'];
       if (!valid.includes(file.type)) { toast('Please upload a PNG or JPEG image.'); return; }
       if (file.size > MAX_FILE_SIZE) { toast('File too large. Max 10 MB.'); return; }
 
       selectedFile = file;
+      hideResultCards();
+      analyzeBtn.disabled = true;
 
       // Show preview
       const reader = new FileReader();
       reader.onload = (e) => {
+        if (selectedFile !== file || isAnalyzing) return;
         previewImage.src = e.target.result;
         previewName.textContent = file.name;
         previewSize.textContent = formatBytes(file.size);
@@ -833,6 +836,7 @@
 
     // Clear button
     clearBtn.addEventListener('click', () => {
+      if (isAnalyzing) return;
       selectedFile = null;
       input.value = '';
       previewImage.src = '';
@@ -848,7 +852,7 @@
     // Retry button
     retryBtn.addEventListener('click', () => {
       uploadError.style.display = 'none';
-      if (selectedFile) runPrediction();
+      if (selectedFile && !isAnalyzing) runPrediction();
     });
 
     // Analyze button
@@ -859,6 +863,8 @@
 
     // ── Run Prediction ──
     async function runPrediction() {
+      if (!selectedFile || isAnalyzing) return;
+      const analysisFile = selectedFile;
       isAnalyzing = true;
       analyzeBtn.disabled = true;
       uploadActions.style.display = 'none';
@@ -877,7 +883,7 @@
 
       try {
         const formData = new FormData();
-        formData.append('file', selectedFile);
+        formData.append('file', analysisFile);
 
         const res = await fetch(PREDICT_URL, { method: 'POST', body: formData });
 
@@ -892,41 +898,48 @@
         let data = await res.json();
         lastPrediction = data;
 
-        // ── Hybrid Detection: Puter.js Vision Fallback ──
-        if (data.confidence < 0.40 && window.AgriShieldAI) {
-          detectionSource = 'vision_puter';
-          toast('Low confidence from ML model. Switching to AI Vision analysis…');
-
-          try {
-            // Convert file to base64 data URL for vision AI
-            const base64 = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.readAsDataURL(selectedFile);
-              reader.onload = () => resolve(reader.result);
-              reader.onerror = reject;
-            });
-
-            const visionResult = await window.AgriShieldAI.analyzeImageWithVisionAI(base64);
-            if (visionResult && visionResult.source !== 'failed') {
-              data = {
-                predicted_class: (visionResult.crop || 'Unknown') + '___' + (visionResult.disease || 'Unknown').replace(/\s+/g, '_'),
-                confidence: typeof visionResult.confidence === 'number' ? visionResult.confidence : 0.70,
-                top_3_predictions: [
-                  { class: (visionResult.crop || 'Unknown') + '___' + (visionResult.disease || 'Unknown').replace(/\s+/g, '_'), confidence: visionResult.confidence || 0.70 },
-                  { class: 'AI_Vision_Analysis', confidence: 0.0 },
-                  { class: 'ML_Model_Inconclusive', confidence: data.confidence }
-                ],
-                vision_data: visionResult,
-                source: visionResult.source
-              };
-              lastPrediction = data;
-              detectionSource = visionResult.source;
-            }
-          } catch (visionErr) {
-            console.error('[AgriShield] Puter Vision fallback failed:', visionErr);
-            toast('AI Vision fallback failed. Using ML result.');
-            detectionSource = 'ml';
+        // A low score is inconclusive. Never substitute a generated label or
+        // self-reported AI confidence for the actual model result.
+        if (data.confidence < 0.40) {
+          let message = 'The crop model is inconclusive (' + (data.confidence * 100).toFixed(3) +
+            '% top candidate). Upload a clearer photo or seek expert identification.';
+          lastPrediction = null;
+          lastAdvisory = null;
+          updateChatContext(null);
+          if (window.AgriShield) {
+            window.AgriShield.detectedDisease = null;
+            window.AgriShield.detectedCrop = null;
+            window.AgriShield.detectedConfidence = null;
+            window.AgriShield.detectionSource = 'ml_inconclusive';
           }
+          if (window.AgriShieldAI &&
+              window.confirm('The crop model is inconclusive. Send this photo to the external AI Vision service (Puter) for an unverified second opinion?')) {
+            try {
+              const base64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(analysisFile);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+              });
+              const suggestion = await window.AgriShieldAI.analyzeImageWithVisionAI(base64);
+              if (suggestion && suggestion.source === 'vision_puter' &&
+                  typeof suggestion.crop === 'string' && typeof suggestion.disease === 'string') {
+                message += ' Unverified AI suggestion: ' + suggestion.crop + ' / ' + suggestion.disease +
+                  '. This is not a diagnosis or a measured confidence score.';
+              } else {
+                message += ' The AI Vision second opinion was unavailable.';
+              }
+            } catch {
+              message += ' The AI Vision second opinion was unavailable.';
+            }
+          }
+          // Existing error/status surface, no generated diagnosis or treatment cards.
+          uploadLoading.style.display = 'none';
+          uploadActions.style.display = 'flex';
+          progressFill.style.width = '0%';
+          errorMessage.textContent = message;
+          uploadError.style.display = 'block';
+          return;
         }
 
         await new Promise(r => setTimeout(r, 400));
@@ -1195,6 +1208,17 @@
   }
 
   function hideResultCards() {
+    lastPrediction = null;
+    lastAdvisory = null;
+    _advisoryPending = false;
+    _fertilizerPending = false;
+    updateChatContext(null);
+    if (window.AgriShield) {
+      window.AgriShield.detectedDisease = null;
+      window.AgriShield.detectedCrop = null;
+      window.AgriShield.detectedConfidence = null;
+      window.AgriShield.detectionSource = null;
+    }
     const ids = ['plantHealthCard', 'topPredCard', 'severityCard', 'plantProfileCard', 'envCard', 'pestsCard', 'advisoryCard', 'usesCard', 'treatmentCard', 'recoveryCard', 'fertilizerCard'];
     ids.forEach(id => { const el = doc.getElementById(id); if (el) el.style.display = 'none'; });
     // Restore empty state placeholders
@@ -1330,14 +1354,12 @@
 
   /* ─── Generate AI Advisory (Feature 1: Fixed + Enhanced) ─── */
   let _advisoryPending = false;
-  let _lastAdvisoryDisease = null;
   async function generateAdvisory(data) {
     const { predicted_class, confidence } = data;
 
     // Debounce: skip if already running for the same disease
-    if (_advisoryPending && _lastAdvisoryDisease === predicted_class) return;
-    _advisoryPending = true;
-    _lastAdvisoryDisease = predicted_class;
+    if (lastPrediction !== data || _advisoryPending === data) return;
+    _advisoryPending = data;
 
     const plantData = getPlantData(predicted_class);
     const ph = doc.getElementById('advisoryPlaceholder');
@@ -1354,6 +1376,7 @@
 
     // Safety timeout for advisory loading
     const safetyTimer = setTimeout(() => {
+      if (lastPrediction !== data) return;
       console.warn('[AgriShield] Advisory safety timeout reached');
       if (ld) ld.style.display = 'none';
       if (er) er.style.display = 'block';
@@ -1378,6 +1401,8 @@
         : () => callAdvisoryAI(aiPayload);
 
       const ai = await safeCall();
+      clearTimeout(safetyTimer);
+      if (lastPrediction !== data) return;
       if (!ai) throw new Error('Advisory returned null');
       lastAdvisory = ai;
 
@@ -1400,6 +1425,7 @@
       ct.style.display = 'block';
       ac.style.display = 'flex';
     } catch (err) {
+      if (lastPrediction !== data) { clearTimeout(safetyTimer); return; }
       console.error('AI Advisory failed:', err);
       clearTimeout(safetyTimer);
       ld.style.display = 'none';
@@ -1407,9 +1433,10 @@
         er.style.display = 'block';
       }
     } finally {
-      _advisoryPending = false;
+      if (_advisoryPending === data) _advisoryPending = false;
     }
 
+    if (lastPrediction !== data) return;
     // Also populate Treatment Plan, Recovery Timeline, and Fertilizer panels
     generateTreatmentPlan(data);
     generateRecoveryTimeline(data);
@@ -1683,8 +1710,8 @@
     if (!fertBody || !fertLoading) return;
 
     // Prevent duplicate concurrent calls
-    if (_fertilizerPending) return;
-    _fertilizerPending = true;
+    if (lastPrediction !== data || _fertilizerPending === data) return;
+    _fertilizerPending = data;
 
     // ── STRATEGY: Use advisory data first (no extra API call) ──
     // The advisory already includes fertilizer info. Only call the
@@ -1702,6 +1729,7 @@
 
     // Safety timeout — 8s max, then show fallback
     const safetyTimer = setTimeout(() => {
+      if (lastPrediction !== data) return;
       console.warn('[AgriShield] Fertilizer safety timeout reached');
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
@@ -1735,6 +1763,7 @@
       } catch { /* fallback below */ }
 
       clearTimeout(safetyTimer);
+      if (lastPrediction !== data) return;
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
 
@@ -1757,11 +1786,12 @@
     } catch (err) {
       console.error('[AgriShield] Fertilizer plan failed:', err);
       clearTimeout(safetyTimer);
+      if (lastPrediction !== data) return;
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
       _applyFertilizerFallback();
     } finally {
-      _fertilizerPending = false;
+      if (_fertilizerPending === data) _fertilizerPending = false;
     }
   }
 
@@ -2067,8 +2097,8 @@
 
   function updateChatContext(data) {
     const chatContext = doc.getElementById('chatContext');
-    if (chatContext && data) {
-      chatContext.textContent = `Context: ${data.predicted_class.replace(/_+/g, ' ')} (${(data.confidence * 100).toFixed(0)}%)`;
+    if (chatContext) {
+      chatContext.textContent = data ? `Context: ${data.predicted_class.replace(/_+/g, ' ')} (${(data.confidence * 100).toFixed(0)}%)` : 'Context: No confirmed crop identification';
     }
   }
 

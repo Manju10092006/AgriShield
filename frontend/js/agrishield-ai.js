@@ -168,13 +168,12 @@ Respond ONLY in ${langName} language.
 Identify:
 1. The exact crop plant (e.g., Tomato, Rice, Wheat, Cotton, Pigeon Pea, etc.)
 2. The exact disease or condition (be specific with scientific/common name)
-3. Your confidence level as a percentage
+3. A brief description of the visible evidence. Do not give a numerical confidence estimate.
 
 Respond in this exact JSON format only, no extra text:
 {
   "crop": "crop name in English",
   "disease": "disease name in English",
-  "confidence_percent": 75,
   "description": "brief description in ${langName}"
 }`;
 
@@ -192,12 +191,13 @@ Respond in this exact JSON format only, no extra text:
             );
             const rawText = extractAIText(response);
             const parsed = extractJSON(rawText);
-            if (parsed && parsed.crop) {
+            if (parsed && typeof parsed.crop === 'string' && parsed.crop.trim() &&
+                typeof parsed.disease === 'string' && parsed.disease.trim() &&
+                parsed.crop.length <= 120 && parsed.disease.length <= 240) {
                 console.log('[AgriShield] ✅ Puter.js vision analysis successful');
                 return {
-                    disease: parsed.disease || 'Unknown Disease',
-                    crop: parsed.crop || 'Unknown Crop',
-                    confidence: (parsed.confidence_percent || 60) / 100,
+                    disease: parsed.disease.trim(),
+                    crop: parsed.crop.trim(),
                     source: 'vision_puter',
                     description: parsed.description || ''
                 };
