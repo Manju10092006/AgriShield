@@ -616,6 +616,8 @@
               </header>
               <div class="advisory-placeholder" id="advisoryPlaceholder">
                 <p>Request suggestions using the crop candidate, model score and selected language. These details may be sent to the configured AI advisory and fertilizer services; the photo is not sent by this request.</p>
+                <p>Requesting suggestions sends the model candidate, score and language to the configured AI service. Verify any advice independently.</p>
+                <p id="advisoryConfigStatus" role="status" hidden>Optional AI service not configured. Suggestions are unavailable; no provider request will be made.</p>
                 <button type="button" class="btn-ghost-soft btn-small" id="requestAdvisoryBtn">Request unverified AI suggestions</button>
               </div>
               <div class="advisory-loading" id="advisoryLoading" style="display:none;">
@@ -1092,10 +1094,12 @@
       <div class="chat-panel">
         <header class="chat-header">
           <p class="chat-title" data-i18n="chatbot_assistant">AgriShield Assistant</p>
-          <button type="button" id="voiceToggle" class="chat-voice-toggle" aria-label="Toggle voice">🔊</button>
+          <button type="button" id="voiceToggle" class="chat-voice-toggle" aria-label="Enable voice output" aria-pressed="false">🔇</button>
           <p class="chat-subtitle" id="chatContext" data-i18n="chat_context">Ask about fields, farmers, and policies.
           </p>
         </header>
+        <p class="chat-subtitle" id="voiceConfigStatus" role="status" hidden>Optional AI service not configured; remote chat and voice output are unavailable.</p>
+        <p class="chat-subtitle" id="chatSendDisclosure">Send submits your question and unconfirmed crop candidate to the configured AI service. Avoid private details.</p>
         <div class="chat-body" id="chatBody">
           <div class="chat-message chat-message-ai">
             <p>Upload a crop image to ask about the model’s unconfirmed candidates. AI replies are suggestions, not diagnoses.</p>

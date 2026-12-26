@@ -1,2 +1,3 @@
-/* Local source checkout only. The production build writes a validated HTTPS
-   prediction origin here. No credentials belong in this public file. */
+/* Local source checkout only. The production build writes validated public
+   origins here. Optional AI is disabled unless explicitly configured.
+   No credentials belong in this public file. */

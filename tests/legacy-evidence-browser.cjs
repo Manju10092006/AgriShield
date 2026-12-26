@@ -12,6 +12,8 @@ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
  const browser=await chromium.launch({executablePath:await bundled.executablePath(),args:bundled.args.filter(a=>!a.startsWith('--disable-web-security'))});
  try {
   const page=await browser.newPage({viewport:{width,height:844}});
+  // Explicit synthetic optional-AI config; the advisory service is stubbed below.
+  await page.addInitScript(()=>{window.AGRISHIELD_PUBLIC_AI_ORIGIN='https://ai.example.invalid';});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   const cors={'access-control-allow-origin':origin};
   let candidate='Tomato___Late_blight',score=.92,alternative=.05,predictCalls=0;

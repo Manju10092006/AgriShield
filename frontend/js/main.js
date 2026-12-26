@@ -46,7 +46,8 @@
   /* ═══════ CONFIG ═══════ */
   const API_BASE = window.resolveAgriShieldApiOrigin?.() || null;
   const PREDICT_URL = API_BASE ? API_BASE + '/predict' : null;
-  const AI_BASE = 'http://127.0.0.1:4000/ai';
+  const AI_ORIGIN = window.resolveAgriShieldAiOrigin?.() || null;
+  const AI_BASE = window.resolveAgriShieldAiBase?.() || null;
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
   const LANGUAGE_CONFIG = {
@@ -123,161 +124,63 @@
     return clean;
   }
 
-  function getOpenAIApiKey() {
-    if (window.AGRISHIELD_OPENAI_KEY && typeof window.AGRISHIELD_OPENAI_KEY === 'string') {
-      return window.AGRISHIELD_OPENAI_KEY.trim();
-    }
-    try {
-      const stored = localStorage.getItem('agrishield_openai_key');
-      return stored && stored.trim() ? stored.trim() : null;
-    } catch {
-      return null;
-    }
+  // Voice output is opt-in for this exact configured AI origin. Do not read
+  // browser-stored provider keys or silently switch speech providers.
+  const VOICE_CONSENT_KEY = 'agrishield_voice_origin_v1';
+  let voiceRequest = null, voiceAudio = null, voiceAudioUrl = null, voiceGeneration = 0;
+
+  function stopVoiceOutput() {
+    voiceGeneration++;
+    if (voiceRequest) voiceRequest.abort();
+    voiceRequest = null;
+    if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
+    if (voiceAudioUrl) { URL.revokeObjectURL(voiceAudioUrl); voiceAudioUrl = null; }
   }
 
-  async function speakWithOpenAI(prepared, langCode, apiKey) {
-    if (!apiKey) return false;
-    try {
-      const resp = await fetch('https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + apiKey,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini-tts',
-          voice: 'alloy',
-          input: prepared
-        })
-      });
-      if (!resp.ok) {
-        console.warn('[AgriShield] OpenAI TTS HTTP error:', resp.status);
-        return false;
-      }
-      const arrayBuffer = await resp.arrayBuffer();
-      const blob = new Blob([arrayBuffer], { type: 'audio/mpeg' });
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      return await new Promise((resolve) => {
-        audio.addEventListener('ended', () => {
-          URL.revokeObjectURL(url);
-          resolve(true);
-        });
-        audio.addEventListener('error', () => {
-          URL.revokeObjectURL(url);
-          resolve(false);
-        });
-        audio.play().catch(() => {
-          URL.revokeObjectURL(url);
-          resolve(false);
-        });
-      });
-    } catch (e) {
-      console.warn('[AgriShield] OpenAI TTS failed:', e.message);
-      return false;
-    }
-  }
-
-  /** Speak text with multilingual TTS cascade */
   async function speakAI(text, language) {
-    if (!text || !voiceEnabled) return;
-
+    if (!text || !voiceEnabled || !AI_BASE) return false;
     const prepared = prepareTextForSpeech(text);
-    if (!prepared) return;
-
+    if (!prepared) return false;
     const langCode = LANGUAGE_VOICE_MAP[language] || 'en';
-
-    // 1) Try client-side OpenAI TTS (if user storage key is set)
+    stopVoiceOutput();
+    const generation = voiceGeneration;
+    const controller = new AbortController();
+    voiceRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const apiKey = getOpenAIApiKey();
-      if (apiKey) {
-        const ok = await speakWithOpenAI(prepared, langCode, apiKey);
-        if (ok) return;
-      }
-    } catch (e) {
-      console.warn('[TTS] Client OpenAI failed:', e.message);
-    }
-
-    // 2) Try server-side TTS endpoint (/ai/speak) — only if server likely has OpenAI
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
-      const ttsRes = await fetch(AI_BASE + '/speak', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(AI_BASE + '/speak', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: prepared, language: langCode }),
+        credentials: 'omit', cache: 'no-store', redirect: 'error',
         signal: controller.signal
       });
-      clearTimeout(timeout);
-      if (ttsRes.ok) {
-        const blob = await ttsRes.blob();
-        if (blob.size > 100) {  // Valid audio file
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          await new Promise((resolve) => {
-            audio.addEventListener('ended', () => { URL.revokeObjectURL(url); resolve(); });
-            audio.addEventListener('error', () => { URL.revokeObjectURL(url); resolve(); });
-            audio.play().catch(() => { URL.revokeObjectURL(url); resolve(); });
-          });
-          return;
-        }
-      }
-    } catch (e) {
-      // Silently skip — not an error, server just doesn't have OpenAI key
-    }
-
-    // 3) Browser TTS fallback — guaranteed to work
-    useBrowserTTS(prepared, langCode);
-  }
-
-  /** Browser speechSynthesis with robust voice matching */
-  function useBrowserTTS(text, langCode) {
-    if (!window.speechSynthesis) return;
-
-    // BCP-47 locale mapping for Indian languages
-    const BCP47_MAP = {
-      'en': 'en-US', 'hi': 'hi-IN', 'te': 'te-IN', 'ta': 'ta-IN',
-      'kn': 'kn-IN', 'mr': 'mr-IN', 'ml': 'ml-IN', 'gu': 'gu-IN',
-      'pa': 'pa-IN', 'bn': 'bn-IN', 'or': 'or-IN', 'ur': 'ur-IN',
-      'es': 'es-ES', 'fr': 'fr-FR', 'de': 'de-DE', 'ja': 'ja-JP',
-      'zh': 'zh-CN', 'ar': 'ar-SA'
-    };
-    const locale = BCP47_MAP[langCode] || langCode;
-
-    function doSpeak() {
-      const voices = speechSynthesis.getVoices();
-      // Prefer exact locale match, then prefix match, then English
-      const voice =
-        voices.find(v => v.lang === locale) ||
-        voices.find(v => v.lang.toLowerCase().startsWith(langCode.toLowerCase())) ||
-        voices.find(v => v.lang.toLowerCase().startsWith('en'));
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      if (voice) utterance.voice = voice;
-      utterance.lang = voice?.lang || locale;
-      utterance.rate = 0.95;
-      speechSynthesis.cancel();
-      speechSynthesis.speak(utterance);
-    }
-
-    // Chrome loads voices asynchronously — wait if needed
-    const voices = speechSynthesis.getVoices();
-    if (voices.length > 0) {
-      doSpeak();
-    } else {
-      speechSynthesis.onvoiceschanged = () => {
-        speechSynthesis.onvoiceschanged = null;
-        doSpeak();
+      if (!voiceEnabled || generation !== voiceGeneration) return false;
+      if (!response.ok || !/^audio\//i.test(response.headers.get('Content-Type') || '')) throw new Error('Voice unavailable');
+      const blob = await response.blob();
+      if (!voiceEnabled || generation !== voiceGeneration) return false;
+      if (!blob.size || blob.size > 2 * 1024 * 1024) throw new Error('Invalid voice response');
+      const url = URL.createObjectURL(blob);
+      voiceAudioUrl = url;
+      const audio = new Audio(url);
+      voiceAudio = audio;
+      const cleanup = () => {
+        if (voiceAudio === audio) stopVoiceOutput();
       };
-      // Safety: if voices never load, speak anyway after 500ms
-      setTimeout(doSpeak, 500);
+      audio.addEventListener('ended', cleanup, { once: true });
+      audio.addEventListener('error', cleanup, { once: true });
+      await audio.play();
+      if (!voiceEnabled || generation !== voiceGeneration) return false;
+      return true;
+    } catch {
+      if (voiceEnabled && generation === voiceGeneration) {
+        stopVoiceOutput();
+        toast('Voice output unavailable from the configured AI service.');
+      }
+      return false;
+    } finally {
+      clearTimeout(timeout);
+      if (voiceRequest === controller) voiceRequest = null;
     }
-  }
-
-  // Preload voices (some browsers load them async)
-  if (window.speechSynthesis) {
-    speechSynthesis.onvoiceschanged = () => { speechSynthesis.getVoices(); };
-    speechSynthesis.getVoices();
   }
 
   /* ═══════ STATE ═══════ */
@@ -285,17 +188,18 @@
   let isAnalyzing = false;
   let lastPrediction = null;
   let lastAdvisory = null;
-  let voiceEnabled = true;
+  let voiceEnabled = false;
   let currentLang = 'en';
   let detectionSource = 'ml'; // 'ml' or 'gemini-vision'
 
   try {
     currentLang = localStorage.getItem('lang') || localStorage.getItem('agrishield_lang') || 'en';
-    const storedVoice = localStorage.getItem('agrishield_voice_muted');
-    if (storedVoice === 'true') voiceEnabled = false;
+    // A legacy unmuted preference alone never authorizes remote speech.
+    voiceEnabled = Boolean(AI_ORIGIN && localStorage.getItem(VOICE_CONSENT_KEY) === AI_ORIGIN
+      && localStorage.getItem('agrishield_voice_muted') !== 'true');
   } catch {
     currentLang = 'en';
-    voiceEnabled = true;
+    voiceEnabled = false;
   }
 
 
@@ -815,9 +719,15 @@
     if (!shell) return;
 
     initUploadZone();
-    doc.getElementById('requestAdvisoryBtn')?.addEventListener('click', () => {
-      if (lastPrediction) generateAdvisory(lastPrediction);
-    });
+    const advisoryButton = doc.getElementById('requestAdvisoryBtn');
+    const advisoryConfigStatus = doc.getElementById('advisoryConfigStatus');
+    if (advisoryConfigStatus) advisoryConfigStatus.hidden = Boolean(AI_BASE);
+    if (advisoryButton) {
+      advisoryButton.disabled = !AI_BASE;
+      advisoryButton.addEventListener('click', () => {
+        if (AI_BASE && lastPrediction) generateAdvisory(lastPrediction);
+      });
+    }
     initRiskChart();
     initRainChart();
     initChatWidget();
@@ -1321,6 +1231,7 @@
 
   /* ─── AI Helper: Gemini backend with Smart Caching ─── */
   async function callAdvisoryAI(payload) {
+    if (!AI_BASE) throw new Error('Optional AI service not configured.');
     // Use the cached Gemini Advisory service if available
     if (window.GeminiAdvisory && typeof window.GeminiAdvisory.getAdvisory === 'function') {
       const advisory = await window.GeminiAdvisory.getAdvisory(
@@ -1347,7 +1258,7 @@
 
     // Fallback: direct API call
     const res = await fetch(AI_BASE + '/advisory', {
-      method: 'POST',
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
@@ -1359,6 +1270,7 @@
   }
 
   async function callChatAI(payload) {
+    if (!AI_BASE) throw new Error('Optional AI service not configured.');
     // Use the ChatbotService if available
     if (window.ChatbotService && typeof window.ChatbotService.sendChatMessage === 'function') {
       const response = await window.ChatbotService.sendChatMessage(
@@ -1376,7 +1288,7 @@
 
     // Fallback: direct API call
     const res = await fetch(AI_BASE + '/chat', {
-      method: 'POST',
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
@@ -1823,7 +1735,7 @@
     const fertBody = doc.getElementById('fertilizerBody');
     const fertLoading = doc.getElementById('fertilizerLoading');
 
-    if (!fertBody || !fertLoading) return;
+    if (!AI_BASE || !fertBody || !fertLoading) return;
 
     // Prevent duplicate concurrent calls
     if (lastPrediction !== data || _fertilizerPending) return;
@@ -1864,7 +1776,7 @@
         const controller = new AbortController();
         const fetchTimeout = setTimeout(() => controller.abort(), 6000);
         const aiRes = await fetch(AI_BASE + '/fertilizer-plan', {
-          method: 'POST',
+          method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             plant: plantData.displayName,
@@ -2065,10 +1977,9 @@
       recognition.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
         input.value = transcript;
-        toast('Voice captured!');
+        toast('Voice captured. Review the text, then choose Send.');
         hideListeningAnimation();
-        // Auto-submit
-        form.dispatchEvent(new Event('submit'));
+        input.focus();
       };
 
       recognition.onerror = (event) => {
@@ -2090,6 +2001,7 @@
         if (isRecording) {
           recognition.stop();
         } else {
+          if (!window.confirm('Microphone recognition may use your browser’s speech provider. Capture a question, then review it before sending?')) return;
           recognition.lang = LANGUAGE_CONFIG[currentLang]?.locale || 'en-US';
           recognition.start();
         }
@@ -2101,22 +2013,38 @@
       voiceBtn.style.cursor = 'not-allowed';
     }
 
-    // ── Voice output toggle (TTS mute/unmute) ──
+    // Voice output requires a separate explicit, origin-bound consent.
+    const voiceStatus = doc.getElementById('voiceConfigStatus');
+    if (voiceStatus) voiceStatus.hidden = Boolean(AI_BASE);
     if (voiceToggle) {
       const applyVoiceUi = () => {
         voiceToggle.textContent = voiceEnabled ? '🔊' : '🔇';
         voiceToggle.classList.toggle('muted', !voiceEnabled);
+        voiceToggle.setAttribute('aria-pressed', String(voiceEnabled));
+        voiceToggle.setAttribute('aria-label', voiceEnabled ? 'Mute voice output' : 'Enable voice output');
+        voiceToggle.title = AI_BASE ? (voiceEnabled ? 'Mute voice output' : 'Enable voice output') : 'Voice output unavailable: optional AI service not configured';
+        voiceToggle.disabled = !AI_BASE;
       };
       applyVoiceUi();
       voiceToggle.addEventListener('click', () => {
-        voiceEnabled = !voiceEnabled;
-        applyVoiceUi();
-        try {
-          localStorage.setItem('agrishield_voice_muted', String(!voiceEnabled));
-        } catch { /* ignore */ }
-        if (!voiceEnabled && window.speechSynthesis) {
-          window.speechSynthesis.cancel();
+        if (!AI_BASE) return;
+        if (voiceEnabled) {
+          voiceEnabled = false;
+          stopVoiceOutput();
+          let revoked = false;
+          try { localStorage.removeItem(VOICE_CONSENT_KEY); revoked = true; } catch { }
+          try { localStorage.setItem('agrishield_voice_muted', 'true'); revoked = true; } catch { }
+          if (!revoked) toast('Muted on this page. Browser storage blocked saving the change; clear this site’s stored preference before returning.');
+        } else {
+          if (!window.confirm('Enable voice output? Text from crop results, language announcements and AI replies will be sent to the configured AI service (' + AI_ORIGIN + ') for speech. Avoid private details. You can mute at any time.')) return;
+          voiceEnabled = true;
+          try {
+            localStorage.setItem(VOICE_CONSENT_KEY, AI_ORIGIN);
+            localStorage.setItem('agrishield_voice_muted', 'false');
+          } catch { /* explicit consent still applies for this page */ }
+          speakAI('Voice output enabled.', 'English');
         }
+        applyVoiceUi();
       });
     }
 
@@ -2129,7 +2057,11 @@
       appendMsg(val, 'user', body);
       input.value = '';
 
-      // If we have a prediction, use AI with full context
+      if (!AI_BASE) {
+        appendMsg('Optional AI service is not configured. No message was sent to a provider.', 'ai', body);
+        return;
+      }
+      // If we have a prediction, use the explicitly configured AI service.
       if (lastPrediction) {
         appendMsg('Thinking…', 'ai-loading', body);
 
@@ -2177,7 +2109,7 @@
       div.className = 'chat-message ' + (type === 'user' ? 'chat-message-user' : 'chat-message-ai');
       div.textContent = text;
       if (type === 'ai' && text && voiceEnabled) {
-        // Always use browser speech synthesis with language-specific voice
+        // The configured service receives speech only while voice consent is enabled.
         const label = LANGUAGE_CONFIG[currentLang]?.label || 'English';
         speakAI(text, label);
       }
@@ -2185,6 +2117,13 @@
     container.appendChild(div);
     container.scrollTop = container.scrollHeight;
   }
+
+  // Auxiliary voice controls reuse the consent-gated speech implementation.
+  window.AgriShieldVoice = {
+    isEnabled: () => voiceEnabled && Boolean(AI_BASE),
+    speak: (text, language) => speakAI(text, LANGUAGE_CONFIG[language]?.label || language),
+    stop: stopVoiceOutput,
+  };
 
   function updateChatContext(data) {
     const chatContext = doc.getElementById('chatContext');

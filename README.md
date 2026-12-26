@@ -47,11 +47,19 @@ assets to run real prediction.
   files; the separately hosted AI services are not included. A missing or
   invalid browser API origin disables prediction outside explicit local
   development. Add only specific preview origins to Render for preview testing.
-  The legacy optional AI fallback and voice paths still have local endpoint
-  assumptions; do not promote the full workspace to production until these
-  paths are separately configured and verified (including voice opt-in).
-  The combined browser fixture explicitly mutes legacy voice and intercepts
-  all external requests; it does not establish hosted AI readiness.
+  Optional AI is separate from prediction: `AGRISHIELD_PUBLIC_AI_ORIGIN`
+  is unset by default and, if specified at build time, must be a canonical
+  non-loopback HTTPS origin. Only explicit local developer configuration on a
+  loopback page may use an HTTP loopback AI origin. There is no default AI
+  endpoint or silent provider fallback. Browser-side provider keys are not
+  read by voice output. Speech defaults off; enabling it requires explicit,
+  origin-bound consent, which is revoked on mute. Microphone capture requires
+  review and deliberate Send. Optional Puter vision and weather-summary
+  requests remain separately user-initiated, not automatic alternatives.
+  Do not promote optional AI until exact service ownership, provider
+  authorization, credentials stored server-side, CORS, quota/cost, privacy,
+  abuse limits and real authorized request/response testing are established.
+  No hosted AI service or voice delivery is verified by these fixtures.
 - **Release gate:** provision the vetted `models/crop_disease_model.h5` and its
   matching [ordered-label manifest](docs/model-artifact.md) separately. Neither
   is bundled in this repository. Verify the model and label order using the
@@ -96,3 +104,25 @@ WIDTH=390 NODE_PATH=/path/to/node_modules node tests/built-workspace-journey.cjs
 ```
 
 The fixture uses the reserved API origin, generates local synthetic photo inputs, blocks outbound traffic, and intercepts prediction and explicitly requested weather results. It exercises the actual built URLs, the direct companion-to-full dashboard link, both app configurations, route focus, rainfall comparison, and invalid-origin rejection. Set `PREVIEW_DIR` to an existing writable screenshot directory to review the landing, empty/result examination, overview, crop, weather and rainfall journey at both widths. These images represent synthetic fixtures only. No real-model or deployment verification is implied.
+
+### Optional AI and voice boundary (synthetic preview only)
+
+```sh
+AGRISHIELD_PUBLIC_API_ORIGIN=https://api.example.invalid AGRISHIELD_PUBLIC_AI_ORIGIN=https://ai.example.invalid node scripts/build-vercel.mjs
+node tests/optional-ai-contract.cjs
+python -m http.server 8765 --bind 127.0.0.1 --directory dist
+# From a second shell with isolated Playwright/Chromium dependencies:
+WIDTH=390 NODE_PATH=/path/to/node_modules node tests/optional-ai-browser.cjs
+WIDTH=1440 NODE_PATH=/path/to/node_modules node tests/optional-ai-browser.cjs
+```
+
+These reserved origins are synthetic fixture destinations only. The optional
+AI browser test intercepts all remote requests, checks the actual built
+configuration, explicit chat/advisory and microphone Send, consent persistence
+only for the exact AI origin, muted stale speech, and missing/invalid origin
+behavior. The advisory cache is page-local and bounded; older persisted
+advisory entries are no longer read or written. Do not place a provider key
+in browser storage or public configuration. Existing browser-stored keys are
+not used by voice output; remove obsolete credentials through the browser’s
+site-data controls as appropriate. These tests do not establish real AI,
+authentication, speech quality, model efficacy, or deployment readiness.

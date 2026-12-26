@@ -10,6 +10,8 @@ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
  const browser=await chromium.launch({executablePath:await bundled.executablePath(),args:bundled.args.filter(a=>!a.startsWith('--disable-web-security'))});
  try {
   const page=await browser.newPage({viewport:{width,height:844}});
+  // Explicit synthetic optional-AI config; the advisory service is stubbed below.
+  await page.addInitScript(()=>{window.AGRISHIELD_PUBLIC_AI_ORIGIN='https://ai.example.invalid';});
   let score=.39996,allow=false,dialogs=0,predictCalls=0,externalRequests=0;
   const cors={'access-control-allow-origin':origin};
   await page.route('**/*',async route=>{
