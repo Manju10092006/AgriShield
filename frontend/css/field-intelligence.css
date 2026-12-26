@@ -323,3 +323,56 @@
   .dashboard-body .app-shell:not(.sidebar-expanded) .exposure-view-btn {width:40px;height:40px;padding:0!important;min-width:0;margin:auto;position:relative;}
   .dashboard-body .app-shell:not(.sidebar-expanded) .exposure-view-btn span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 }
+
+/* Local rainfall comparison / unavailable series. No severity colour mapping. */
+.dashboard-body .rainfall-comparison-form {
+  min-width:0;display:flex;flex-direction:column;gap:15px;
+}
+.dashboard-body #rainfallComparisonScope {
+  margin:0;color:var(--field-quiet);font-size:13px;line-height:1.55;
+}
+.dashboard-body .rainfall-inputs {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+}
+.dashboard-body .rainfall-inputs > div {min-width:0;}
+.dashboard-body .rainfall-inputs label {
+  display:block;margin:0 0 6px;font-size:13px;font-weight:650;color:var(--field-ink);
+}
+.dashboard-body .rainfall-inputs input {
+  width:100%;min-width:0;min-height:44px;padding:9px 12px;
+  border:1px solid #9eafaa;border-radius:2px;background:white;color:var(--field-ink);
+  font:600 16px/1.35 var(--field-mono);
+}
+.dashboard-body .rainfall-inputs input[aria-invalid="true"] {border:2px solid #9f3329;}
+.dashboard-body .rainfall-form-actions {display:flex;gap:8px;flex-wrap:wrap;}
+.dashboard-body .rainfall-result {
+  min-width:0;padding:15px 0 0;border-top:1px solid var(--field-rule);
+}
+.dashboard-body .rainfall-result .rainfall-anomaly-value {
+  display:block;font:400 clamp(1.7rem,3.8vw,2.6rem)/1.1 var(--field-serif);
+  color:var(--field-ink);overflow-wrap:anywhere;letter-spacing:-.025em;margin:4px 0 7px;
+}
+.dashboard-body .rainfall-result .rainfall-anomaly-msg {
+  margin:0;font-weight:400;line-height:1.55;color:var(--field-quiet);
+}
+.dashboard-body #rainfallAdvisory {
+  margin:0;padding:13px 14px;background:var(--field-paper);
+  border:1px solid var(--field-rule);border-radius:2px;color:var(--field-quiet);line-height:1.55;
+}
+.dashboard-body #rainSeriesCard .card-header {flex-wrap:wrap;}
+.dashboard-body #rainSeriesCard .card-header>* {min-width:0;}
+.dashboard-body #rainSelect {max-width:100%;}
+.dashboard-body .rain-series-empty {
+  display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:10px;
+  min-height:240px;padding:20px;background:var(--field-paper);color:var(--field-quiet);border:1px solid var(--field-rule);
+}
+.dashboard-body .rain-series-empty svg {width:120px;height:80px;color:#738984;}
+.dashboard-body .rain-series-empty h3 {
+  color:var(--field-ink);font:400 24px/1.15 var(--field-serif);margin:0;letter-spacing:-.02em;
+}
+.dashboard-body .rain-series-empty p {font-size:13px;line-height:1.55;max-width:36ch;margin:0;}
+.dashboard-body #rainChart[hidden] {display:none!important;}
+@media(max-width:640px) {
+  .dashboard-body .rainfall-inputs {grid-template-columns:minmax(0,1fr);}
+  .dashboard-body .rain-series-empty {min-height:205px;}
+}

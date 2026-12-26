@@ -755,38 +755,60 @@
             <article class="card col-span-6" id="rainfallIntelCard" style="display:flex;">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="rainfallIntelligence">🌧️ Rainfall Intelligence</h2>
-                  <p class="card-subtitle" data-i18n="weatherSubtitle">Anomaly detection and AI advisory.</p>
+                  <p class="field-kicker">WEATHER / LOCAL COMPARISON</p>
+                  <h2>Rainfall comparison</h2>
+                  <p class="card-subtitle">Calculate the relative departure of two values you supply. No official measurements or forecast are connected here.</p>
                 </div>
               </header>
-              <div class="rainfall-intel-body">
-                <div class="rainfall-stats-row">
-                  <div class="rainfall-stat"><span class="rainfall-stat-label">Anomaly</span><span
-                      class="rainfall-anomaly-value" id="rainfallAnomaly">—</span></div>
-                  <div class="rainfall-stat"><span class="rainfall-stat-label">Status</span><span
-                      class="rainfall-anomaly-msg" id="rainfallAnomalyMsg">Calculating...</span></div>
+              <form id="rainfallComparisonForm" class="rainfall-comparison-form" novalidate aria-describedby="rainfallComparisonScope">
+                <p id="rainfallComparisonScope">Use rainfall totals in millimetres for the same location and comparable time period. The reference value must be greater than zero. Nothing is sent or stored.</p>
+                <div class="rainfall-inputs">
+                  <div>
+                    <label for="rainfallObserved">Observed rainfall (mm)</label>
+                    <input type="number" id="rainfallObserved" required min="0" max="1000000" step="any" inputmode="decimal" autocomplete="off" />
+                  </div>
+                  <div>
+                    <label for="rainfallBaseline">Reference rainfall (mm)</label>
+                    <input type="number" id="rainfallBaseline" required min="0" max="1000000" step="any" inputmode="decimal" autocomplete="off" />
+                  </div>
                 </div>
-                <div class="rainfall-advisory" id="rainfallAdvisory" style="display:none;"></div>
-              </div>
+                <div class="rainfall-form-actions">
+                  <button class="btn-primary btn-small" type="submit">Compare values</button>
+                  <button class="btn-ghost-soft btn-small" type="reset">Clear</button>
+                </div>
+                <div class="rainfall-result" role="status" aria-live="polite" aria-atomic="true">
+                  <p class="field-kicker">RELATIVE DEPARTURE / USER INPUT</p>
+                  <span class="rainfall-anomaly-value" id="rainfallAnomaly">—</span>
+                  <p class="rainfall-anomaly-msg" id="rainfallAnomalyMsg">Not assessed. Enter comparable measured values.</p>
+                </div>
+              </form>
+              <p class="rainfall-advisory" id="rainfallAdvisory">Your inputs are not independently verified. This arithmetic comparison is not a weather forecast, a measured crop risk, an official climatological anomaly or an AI advisory.</p>
             </article>
-            <article class="card col-span-6">
+            <article class="card col-span-6" id="rainSeriesCard">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="rainfallTrend">📊 Rainfall Trend — June</h2>
-                  <p class="card-subtitle">Daily rainfall vs. long-term average across key zones.</p>
+                  <p class="field-kicker">WEATHER / DATA AVAILABILITY</p>
+                  <h2>Daily rainfall series</h2>
+                  <p class="card-subtitle">Verified daily values and a documented reference are needed before a chart can be drawn.</p>
                 </div>
-                <select class="tiny-select" id="rainSelect">
+                <select class="tiny-select" id="rainSelect" aria-label="Rainfall view (no data connected)" aria-describedby="rainSeriesStatus">
                   <option>All regions</option>
-                  <option>Delta North</option>
-                  <option>Valley East</option>
-                  <option>Highland West</option>
+                  <option>Delta North (example)</option>
+                  <option>Valley East (example)</option>
+                  <option>Highland West (example)</option>
                 </select>
               </header>
-              <div class="chart-wrapper"><canvas id="rainChart" width="500" height="220"></canvas></div>
-              <div class="chart-footer">
-                <span class="legend-item"><span class="legend-dot legend-actual"></span> Actual rainfall</span>
-                <span class="legend-item"><span class="legend-dot legend-baseline"></span> Historical baseline</span>
+              <div class="rain-series-empty">
+                <svg viewBox="0 0 120 80" fill="none" aria-hidden="true" focusable="false">
+                  <path d="M14 9v56h93" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M23 26h78M23 43h78" stroke="currentColor" stroke-width="1" stroke-dasharray="3 5"/>
+                  <circle cx="66" cy="39" r="15" fill="#f2f4f0" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M59 39h14" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+                <h3>Daily records unavailable</h3>
+                <p id="rainSeriesStatus" role="status" aria-live="polite">No verified daily rainfall series is connected for this view. Selecting a region does not change the manual comparison.</p>
               </div>
+              <canvas id="rainChart" width="500" height="220" hidden aria-hidden="true"></canvas>
             </article>
           </section>
         </div>

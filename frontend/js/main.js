@@ -1613,72 +1613,70 @@
     }
   }
 
-  /* ─── Feature 9: Rainfall Intelligence ─── */
-  async function initRainfallIntelligence() {
-    const rainfallIntelCard = doc.getElementById('rainfallIntelCard');
-    if (!rainfallIntelCard) return;
+  /* ─── Rainfall comparison: explicitly user-entered, local and non-diagnostic ─── */
+  const MAX_RAINFALL_COMPARISON_MM = 1000000;
 
-    // Simulated current and historical rainfall data
-    const currentRainfall = 112;
-    const historicalAverage = 98;
-    const anomalyPercent = (((currentRainfall - historicalAverage) / historicalAverage) * 100).toFixed(1);
-
-    const anomalyDisplay = doc.getElementById('rainfallAnomaly');
-    const anomalyMessage = doc.getElementById('rainfallAnomalyMsg');
-    const rainfallAdvisory = doc.getElementById('rainfallAdvisory');
-
-    if (anomalyDisplay) {
-      anomalyDisplay.textContent = (anomalyPercent > 0 ? '+' : '') + anomalyPercent + '%';
-      anomalyDisplay.className = 'rainfall-anomaly-value ' + (anomalyPercent > 10 ? 'anomaly-high' : anomalyPercent > 0 ? 'anomaly-moderate' : 'anomaly-low');
+  function calculateRainfallDeparture(observed, baseline) {
+    const validObserved = Number.isFinite(observed) && observed >= 0 && observed <= MAX_RAINFALL_COMPARISON_MM;
+    const validBaseline = Number.isFinite(baseline) && baseline > 0 && baseline <= MAX_RAINFALL_COMPARISON_MM;
+    if (!validObserved || !validBaseline) {
+      return { ok: false, validObserved, validBaseline };
     }
-    if (anomalyMessage) {
-      anomalyMessage.textContent = `Rainfall anomaly detected: ${anomalyPercent > 0 ? '+' : ''}${anomalyPercent}% ${anomalyPercent > 0 ? 'above' : 'below'} seasonal average. Current: ${currentRainfall}mm, Historical: ${historicalAverage}mm.`;
+    const percent = ((observed - baseline) / baseline) * 100;
+    if (!Number.isFinite(percent) || Math.abs(percent) > Number.MAX_SAFE_INTEGER) {
+      return { ok: false, validObserved: true, validBaseline: true };
     }
+    return { ok: true, percent, direction: observed === baseline ? 'equal' : observed > baseline ? 'above' : 'below' };
+  }
 
-    rainfallIntelCard.style.display = 'flex';
+  function formatRainfallDeparture(result) {
+    if (result.direction === 'equal') return '0.0%';
+    const sign = result.direction === 'above' ? '+' : '−';
+    const magnitude = Math.abs(result.percent);
+    // Keep tiny nonzero departures distinct from equality after rounding.
+    if (magnitude < 0.1) return sign + '<0.1%';
+    return sign + magnitude.toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  }
 
-    // Get AI advisory via Puter.js (primary) with Gemini fallback
-    if (rainfallAdvisory) {
-      try {
-        let aiData = null;
-        // Try Puter.js first
-        if (window.AgriShieldAI) {
-          aiData = await window.AgriShieldAI.generateRainfallAI(
-            currentRainfall, historicalAverage, 'Telangana', currentLang
-          );
-        }
-        // Gemini fallback
-        if (!aiData) {
-          const aiRes = await fetch(AI_BASE + '/rainfall-intelligence', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              currentRainfall,
-              historicalAverage,
-              region: 'Telangana',
-              language: LANGUAGE_CONFIG[currentLang]?.label || 'English'
-            })
-          });
-          if (aiRes.ok) aiData = await aiRes.json();
-        }
-        if (aiData) {
-          rainfallAdvisory.textContent = aiData.advisory || 'Monitor rainfall patterns.';
-          if (aiData.action_items && aiData.action_items.length) {
-            const list = doc.createElement('ul');
-            list.className = 'rainfall-actions-list';
-            aiData.action_items.forEach(item => {
-              const li = doc.createElement('li');
-              li.textContent = item;
-              list.appendChild(li);
-            });
-            rainfallAdvisory.appendChild(list);
-          }
-        }
-      } catch {
-        rainfallAdvisory.textContent = 'AI rainfall advisory unavailable.';
+  function initRainfallIntelligence() {
+    const form = doc.getElementById('rainfallComparisonForm');
+    if (!form) return;
+    const observed = doc.getElementById('rainfallObserved');
+    const baseline = doc.getElementById('rainfallBaseline');
+    const value = doc.getElementById('rainfallAnomaly');
+    const message = doc.getElementById('rainfallAnomalyMsg');
+    function clearResult() {
+      observed.removeAttribute('aria-invalid');
+      baseline.removeAttribute('aria-invalid');
+      value.textContent = '—';
+      message.textContent = 'Not assessed. Enter comparable measured values.';
+    }
+    clearResult();
+    observed.addEventListener('input', clearResult);
+    baseline.addEventListener('input', clearResult);
+    form.addEventListener('reset', clearResult);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      clearResult();
+      const result = calculateRainfallDeparture(observed.valueAsNumber, baseline.valueAsNumber);
+      if (!result.ok) {
+        if (!result.validObserved) observed.setAttribute('aria-invalid', 'true');
+        if (!result.validBaseline) baseline.setAttribute('aria-invalid', 'true');
+        message.textContent = !result.validObserved
+          ? 'Enter observed rainfall between 0 and 1,000,000 mm.'
+          : !result.validBaseline
+          ? 'Enter a baseline greater than 0 and at most 1,000,000 mm.'
+          : 'The relative departure is too large to represent reliably. Check the baseline and units.';
+        if (!result.validObserved) observed.focus();
+        else if (!result.validBaseline) baseline.focus();
+        return;
       }
-      rainfallAdvisory.style.display = 'block';
-    }
+      value.textContent = formatRainfallDeparture(result);
+      message.textContent = result.direction === 'equal'
+        ? 'Observed rainfall equals the baseline you entered.'
+        : 'Observed rainfall is ' + result.direction + ' the baseline you entered.';
+      // These are user-entered values; no API, AI advisory, persistence or risk classification.
+    });
   }
 
   /* ─── Feature 10: Enhanced Fertilizer with AI ─── */
@@ -1846,31 +1844,16 @@
 
   /* ─── Rain Chart ─── */
   function initRainChart() {
-    const canvas = doc.getElementById('rainChart');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const actual = [5, 8, 7, 12, 18, 15, 11, 9, 14, 10], baseline = [7, 7, 7, 8, 10, 11, 10, 9, 9, 9];
-    const pad = { t: 18, r: 12, b: 26, l: 32 }, w = canvas.width, h = canvas.height;
-    const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b, maxV = 22;
-    function my(v) { return h - pad.b - (v / maxV) * ch; }
-    function mx(i) { return pad.l + (i / (actual.length - 1)) * cw; }
-    function draw(progress) {
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(0,0,0,0.04)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-      for (let i = 0; i <= 4; i++) { const y = pad.t + (ch / 4) * i; ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke(); }
-      ctx.setLineDash([]);
-      const aD = actual.map(v => v * progress);
-      ctx.beginPath(); aD.forEach((v, i) => { i === 0 ? ctx.moveTo(mx(i), my(v)) : ctx.lineTo(mx(i), my(v)); }); ctx.lineTo(mx(aD.length - 1), h - pad.b); ctx.lineTo(pad.l, h - pad.b); ctx.closePath();
-      const g = ctx.createLinearGradient(0, pad.t, 0, h - pad.b); g.addColorStop(0, 'rgba(31,122,90,0.3)'); g.addColorStop(1, 'rgba(31,122,90,0)'); ctx.fillStyle = g; ctx.fill();
-      ctx.beginPath(); aD.forEach((v, i) => { i === 0 ? ctx.moveTo(mx(i), my(v)) : ctx.lineTo(mx(i), my(v)); }); ctx.strokeStyle = '#1F7A5A'; ctx.lineWidth = 2; ctx.stroke();
-      const bD = baseline.map(v => v * progress);
-      ctx.beginPath(); bD.forEach((v, i) => { i === 0 ? ctx.moveTo(mx(i), my(v)) : ctx.lineTo(mx(i), my(v)); }); ctx.strokeStyle = '#9CA3AF'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = '10px "Plus Jakarta Sans",sans-serif'; ctx.fillStyle = '#9CA3AF';
-      actual.forEach((_, i) => ctx.fillText(String(i + 1), mx(i) - 3, h - 10));
+    const select = doc.getElementById('rainSelect');
+    const status = doc.getElementById('rainSeriesStatus');
+    if (!select || !status) return;
+    // No verified daily rainfall series/normal is connected. Never draw
+    // invented measurements or imply the view selector queries a dataset.
+    function renderUnavailable() {
+      status.textContent = 'No verified daily rainfall series is connected for this view. Selecting a region does not change the manual comparison.';
     }
-    let p = 0;
-    function animate() { p += 0.04; draw(Math.min(p, 1)); if (p < 1) requestAnimationFrame(animate); }
-    requestAnimationFrame(animate);
+    select.addEventListener('change', renderUnavailable);
+    renderUnavailable();
   }
 
   /* ─── Feature 2: Context-Aware Agronomy Chatbot + Feature 7: Voice Assistant ─── */
