@@ -13,7 +13,7 @@ From the repository root, with the dependencies in the README installed:
 ```sh
 python -m unittest discover -s tests -q
 AGRISHIELD_PUBLIC_API_ORIGIN=https://api.example.invalid node scripts/build-vercel.mjs
-test -f dist/index.html && test -f dist/dashboard/index.html
+test -f dist/index.html && test -f dist/dashboard/index.html && test -f dist/dashboard.html
 grep -Fx 'window.AGRISHIELD_PUBLIC_API_ORIGIN = "https://api.example.invalid";' dist/dashboard/api-config.js
 ```
 
@@ -24,11 +24,14 @@ exercise synthetic route behavior and the static build, not hosted inference.
 
 1. Use the Render and Vercel commands in the README, pointing only the preview
    at the staging API. Allow only the exact preview origin in the API's CORS
-   setting. Verify both frontend entry pages and the generated
+   setting. Verify all three frontend routes and the generated
    `/dashboard/api-config.js` in the preview.
 2. Check `GET /health` for liveness. Its HTTP 200 is not model readiness:
    `model_loaded` can be false before the first inference. Do not use this
-   field as a substitute for a functional test.
+   field as a substitute for a functional test. `GET /ready/model` is a separate
+   per-worker cached-pair check (503 before a validated load, 200 after); it
+   neither loads the model nor verifies inference and must not be used as
+   the lazy-loading process liveness probe.
 3. For inference, check the trusted model/manifest pair against
    [the artifact contract and offline preflight](model-artifact.md), including
    exact label order against the retained training index export. A preflight
@@ -62,4 +65,7 @@ no trusted model is available, keep prediction visibly unavailable.
 Save the UTC time range, release IDs, status codes and fixed log outcome in the
 incident record, without photo data, paths or secrets. Do not delete or reset a
 data store to resolve a failed rollout. This checklist does not verify a backup
-restore, hosted rollback, real-model accuracy or production capacity.
+restore, hosted rollback, real-model accuracy or production capacity. Follow the
+[incident response and recovery guide](incident-recovery.md) for the complete
+failure decision tree, actual storage inventory, restore drill and monitored
+release controls.
