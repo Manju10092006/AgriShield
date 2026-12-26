@@ -200,10 +200,10 @@
             <article class="card col-span-7" id="riskScoreCard">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="compositRiskScore">📈 Composite Risk Score</h2>
-                  <p class="card-subtitle" id="riskSubtitle" data-i18n="riskMonitorSubtitle">Seven-day risk trend across monitored fields.</p>
+                  <h2 id="riskHeading">Illustrative field risk trend</h2>
+                  <p class="card-subtitle" id="riskSubtitle">Example data only; not a measured field-risk trend.</p>
                 </div>
-                <div class="chip chip-soft" id="riskChip">Live</div>
+                <div class="chip chip-soft" id="riskChip">Example</div>
               </header>
               <div class="chart-wrapper" id="riskChartWrap">
                 <canvas id="riskChart" width="500" height="200"></canvas>
@@ -223,12 +223,12 @@
                   </svg>
                   <div class="confidence-value">
                     <span id="confPercent">0%</span>
-                    <span>Confidence</span>
+                    <span>Model score</span>
                   </div>
                 </div>
                 <div class="confidence-details">
-                  <div class="conf-detail-row"><span>Predicted Disease</span><strong id="confDisease">—</strong></div>
-                  <div class="conf-detail-row"><span>Risk Level</span><span class="risk-badge"
+                  <div class="conf-detail-row"><span>Model candidate</span><strong id="confDisease">—</strong></div>
+                  <div class="conf-detail-row"><span>Field risk</span><span class="risk-badge"
                       id="confRiskBadge">—</span></div>
                 </div>
               </div>
@@ -363,12 +363,12 @@
                 <header class="card-header">
                   <div>
                     <h2 data-i18n="plant_health_status">🌱 Plant Health Status</h2>
-                    <p class="card-subtitle">Diagnosis from uploaded crop image.</p>
+                    <p class="card-subtitle">Unconfirmed model candidate from the uploaded crop image.</p>
                   </div>
                 </header>
                 <div class="plant-health-body" id="plantHealthBody">
                   <div class="health-indicator" id="healthIndicator"><span class="health-icon"
-                      id="healthIcon">✅</span><span class="health-label" id="healthLabel">Healthy</span></div>
+                      id="healthIcon">🔎</span><span class="health-label" id="healthLabel">Model candidate</span></div>
                   <p class="health-explanation" id="healthExplanation">Upload a crop image to check plant health status.
                   </p>
                 </div>
@@ -377,7 +377,7 @@
                 <header class="card-header">
                   <div>
                     <h2 data-i18n="top_predictions">🎯 Top 3 Predictions</h2>
-                    <p class="card-subtitle">Most probable classifications.</p>
+                    <p class="card-subtitle">Ranked model scores, not calibrated probabilities or a confirmed diagnosis.</p>
                   </div>
                 </header>
                 <div class="top3-list" id="top3List"></div>
@@ -386,22 +386,13 @@
                 <header class="card-header">
                   <div>
                     <h2 data-i18n="disease_severity">📊 Disease Severity</h2>
-                    <p class="card-subtitle">AI-powered severity classification.</p>
+                    <p class="card-subtitle">Severity is not measured by image classification.</p>
                   </div>
                 </header>
                 <div class="severity-display">
                   <div class="severity-level-badge" id="severityBadge"><span class="severity-level-icon"
-                      id="severityIcon">🟢</span><span class="severity-level-text" id="severityText">LOW</span></div>
-                  <p class="severity-explanation" id="severityExplanation">Upload a crop image to assess disease
-                    severity.</p>
-                </div>
-                <div class="severity-gauge-wrap">
-                  <div class="severity-bar-track">
-                    <div class="severity-bar-fill" id="severityFill"></div>
-                  </div>
-                  <div class="severity-labels">
-                    <span>Low</span><span>Moderate</span><span>High</span><span>Critical</span>
-                  </div>
+                      id="severityIcon">—</span><span class="severity-level-text" id="severityText">NOT ASSESSED</span></div>
+                  <p class="severity-explanation" id="severityExplanation">An image classifier does not assess severity.</p>
                 </div>
               </article>
             </div>
@@ -520,7 +511,7 @@
               <header class="card-header">
                 <div>
                   <h2 data-i18n="ai_crop_advisory">🤖 AI Crop Advisory</h2>
-                  <p class="card-subtitle">AI-powered treatment & prevention recommendations.</p>
+                  <p class="card-subtitle">Optional unverified AI suggestions, not a treatment prescription. Confirm the model candidate with a local agricultural specialist before acting.</p>
                 </div>
                 <div class="advisory-actions" id="advisoryActions" style="display:none;">
                   <button class="btn-ghost-soft btn-small" id="copyAdvisoryBtn" title="Copy">📋 Copy</button>
@@ -529,7 +520,8 @@
                 </div>
               </header>
               <div class="advisory-placeholder" id="advisoryPlaceholder">
-                <p>💬 AI advisory will appear here after crop analysis is complete.</p>
+                <p>Request suggestions using the crop candidate, model score and selected language. These details may be sent to the configured AI advisory and fertilizer services; the photo is not sent by this request.</p>
+                <button type="button" class="btn-ghost-soft btn-small" id="requestAdvisoryBtn">Request unverified AI suggestions</button>
               </div>
               <div class="advisory-loading" id="advisoryLoading" style="display:none;">
                 <div class="typing-dots"><span></span><span></span><span></span></div>
@@ -544,22 +536,22 @@
               <header class="card-header">
                 <div>
                   <h2 data-i18n="treatment_plan">💊 Treatment Plan</h2>
-                  <p class="card-subtitle">Structured treatment recommendations.</p>
+                  <p class="card-subtitle">Confirm the cause before treatment. Any AI suggestions shown here are unverified.</p>
                 </div>
               </header>
               <div class="treatment-body" id="treatmentBody">
                 <div class="treatment-row"><span class="treatment-icon">🚨</span>
-                  <div><strong data-i18n="immediateAction">Immediate Treatment</strong>
+                  <div><strong>Next steps / optional suggestions</strong>
                     <p id="treatImmediate">—</p>
                   </div>
                 </div>
                 <div class="treatment-row"><span class="treatment-icon">🌿</span>
-                  <div><strong data-i18n="organicTreatment">Organic Remedy</strong>
+                  <div><strong>Organic treatment information</strong>
                     <p id="treatOrganic">—</p>
                   </div>
                 </div>
                 <div class="treatment-row"><span class="treatment-icon">🧪</span>
-                  <div><strong data-i18n="chemicalTreatment">Chemical Treatment</strong>
+                  <div><strong>Chemical treatment information</strong>
                     <p id="treatChemical">—</p>
                   </div>
                 </div>
@@ -585,28 +577,28 @@
               <header class="card-header">
                 <div>
                   <h2 data-i18n="recovery_time">📅 Recovery Timeline</h2>
-                  <p class="card-subtitle">Estimated crop recovery period.</p>
+                  <p class="card-subtitle">Follow-up guidance, not a predicted recovery period.</p>
                 </div>
               </header>
               <div class="recovery-body" id="recoveryBody">
                 <div class="recovery-main"><span class="recovery-timer-icon">⏳</span>
-                  <div class="recovery-period"><span class="recovery-days" id="recoveryDays">— days</span><span
-                      class="recovery-label">Estimated Recovery</span></div>
+                  <div class="recovery-period"><span class="recovery-days" id="recoveryDays">Not estimated</span><span
+                      class="recovery-label">Recovery timing</span></div>
                 </div>
                 <div class="recovery-timeline">
                   <div class="timeline-step active"><span class="timeline-dot"></span>
-                    <div><strong>Detection</strong>
-                      <p id="timelineDetection">Disease identified by AI</p>
+                    <div><strong>Image review</strong>
+                      <p id="timelineDetection">Model candidate, not confirmed</p>
                     </div>
                   </div>
                   <div class="timeline-step" id="timelineStep2"><span class="timeline-dot"></span>
-                    <div><strong>Treatment Started</strong>
-                      <p id="timelineTreatment">Apply recommended treatment</p>
+                    <div><strong>Confirm cause</strong>
+                      <p id="timelineTreatment">Seek case-specific guidance</p>
                     </div>
                   </div>
                   <div class="timeline-step" id="timelineStep3"><span class="timeline-dot"></span>
-                    <div><strong>Recovery Expected</strong>
-                      <p id="timelineRecovery">Full recovery within estimated period</p>
+                    <div><strong>Monitor changes</strong>
+                      <p id="timelineRecovery">No recovery date estimated</p>
                     </div>
                   </div>
                 </div>
@@ -616,12 +608,12 @@
               <header class="card-header">
                 <div>
                   <h2 data-i18n="fertilizer_title">🌾 Fertilizer Recommendations</h2>
-                  <p class="card-subtitle" data-i18n="fertilizer_subtitle">Nutrient management for this crop.</p>
+                  <p class="card-subtitle">Optional unverified AI notes; nutrient needs require soil or crop assessment. Do not apply products based on an image score.</p>
                 </div>
               </header>
               <div class="fertilizer-body" id="fertilizerBody">
                 <div class="fert-row"><span class="fert-icon">🧴</span>
-                  <div><span class="fert-label" data-i18n="recommendedFertilizer">Recommended Fertilizer</span><strong
+                  <div><span class="fert-label">Fertilizer information</span><strong
                       class="fert-value" id="fertName">—</strong></div>
                 </div>
                 <div class="fert-row"><span class="fert-icon">⚗️</span>
@@ -651,9 +643,7 @@
           <div class="page-empty-state" id="treatmentEmptyState">
             <div class="empty-icon">💊</div>
             <h3 data-i18n="noTreatmentDataYet">No Treatment Data Yet</h3>
-            <p data-i18n="uploadAnalyzePrompt">Upload and analyze a crop image in <strong>Crop Detection</strong> to
-              generate treatment recommendations.
-            </p>
+            <p>Upload and analyze a crop image in <strong>Crop Detection</strong> to review the model candidate and follow-up guidance.</p>
           </div>
         </div>
 
@@ -679,7 +669,7 @@
               <header class="card-header">
                 <div>
                   <h2 data-i18n="fieldRiskHighlights">⚠️ Field Risk Highlights</h2>
-                  <p class="card-subtitle" data-i18n="highestAttention">Highest attention plots — next 72 hours.</p>
+                  <p class="card-subtitle">Illustrative fields only; these are not measured or predicted field risks.</p>
                 </div>
               </header>
               <div class="table-wrapper">

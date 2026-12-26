@@ -788,6 +788,9 @@
     if (!shell) return;
 
     initUploadZone();
+    doc.getElementById('requestAdvisoryBtn')?.addEventListener('click', () => {
+      if (lastPrediction) generateAdvisory(lastPrediction);
+    });
     initRiskChart();
     initRainChart();
     initChatWidget();
@@ -910,7 +913,14 @@
           throw new Error(errData.detail || 'Server error: ' + res.status);
         }
 
-        let data = await res.json();
+        const data = await res.json();
+        const validScore = score => typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 1;
+        const validClass = label => typeof label === 'string' && label.trim().length > 0 && label.length <= 200;
+        if (!data || !validClass(data.predicted_class) || !validScore(data.confidence) ||
+            !Array.isArray(data.top_3_predictions) || data.top_3_predictions.length > 3 ||
+            data.top_3_predictions.some(item => !item || !validClass(item.class) || !validScore(item.confidence))) {
+          throw new Error('Model result unavailable: invalid classification response.');
+        }
         lastPrediction = data;
 
         // A low score is inconclusive. Never substitute a generated label or
@@ -974,9 +984,8 @@
           window.AgriShield.detectionSource = detectionSource;
         }
 
-        // Trigger AI advisory
-        generateAdvisory(data);
-
+        // Structured AI advice is optional; the treatment page has a request button.
+        // A model score never starts treatment or establishes recovery.
         // Update chat context
         updateChatContext(data);
 
@@ -1015,8 +1024,9 @@
     riskChartWrap.style.display = 'none';
     chartLegend.style.display = 'none';
     confDisplay.style.display = 'flex';
-    riskSubtitle.textContent = 'Disease detection confidence from uploaded image.';
-    riskChip.textContent = 'Result';
+    doc.getElementById('riskHeading').textContent = 'Crop image model result';
+    riskSubtitle.textContent = 'Model score from the uploaded image; not a diagnosis, severity or field-risk estimate.';
+    riskChip.textContent = 'Model output';
 
     // Animate gauge
     const totalLen = 326;
@@ -1024,8 +1034,8 @@
     confArc.style.transition = 'stroke-dasharray 1.2s ease';
     confArc.setAttribute('stroke-dasharray', arcLen + ' ' + totalLen);
 
-    // Animate percentage
-    animateValue(confPercentEl, 0, confPercent, 1000, v => v + '%');
+    // Display the measured model output directly; no stale animation callbacks.
+    confPercentEl.textContent = (confidence * 100).toFixed(1) + '%';
 
     // Disease name
     confDisease.textContent = predicted_class.replace(/_+/g, ' ');
@@ -1048,13 +1058,9 @@
     }
     sourceBadge.style.display = 'inline-flex';
 
-    // Risk badge
-    let riskClass, riskText;
-    if (confPercent >= 85) { riskClass = 'low'; riskText = 'Low Risk'; }
-    else if (confPercent >= 60) { riskClass = 'medium'; riskText = 'Moderate Risk'; }
-    else { riskClass = 'high'; riskText = 'High Risk'; }
-    confRiskBadge.className = 'risk-badge ' + riskClass;
-    confRiskBadge.textContent = riskText;
+    // Classifier output is not calibrated field risk.
+    confRiskBadge.className = 'risk-badge';
+    confRiskBadge.textContent = 'Not assessed';
 
     // 2️⃣ Plant Health Card
     const healthCard = doc.getElementById('plantHealthCard');
@@ -1065,16 +1071,16 @@
 
     if (healthy) {
       healthCard.classList.remove('disease');
-      healthIcon.textContent = '✅';
-      healthLabel.textContent = 'Healthy';
-      healthLabel.className = 'health-label healthy';
-      healthExplanation.textContent = `Your ${plantData.displayName} plant looks healthy! Continue with regular care and monitoring.`;
+      healthIcon.textContent = '🔎';
+      healthLabel.textContent = 'Healthy-class candidate';
+      healthLabel.className = 'health-label';
+      healthExplanation.textContent = `The model's leading candidate is a healthy ${plantData.displayName} class (model score ${(confidence * 100).toFixed(1)}%). This does not rule out disease or establish overall crop health. Check the plant and surrounding crop.`;
     } else {
-      healthCard.classList.add('disease');
-      healthIcon.textContent = '⚠️';
-      healthLabel.textContent = 'Disease Detected';
-      healthLabel.className = 'health-label diseased';
-      healthExplanation.textContent = `${predicted_class.replace(/_+/g, ' ')} detected with ${confPercent}% confidence. See AI advisory for treatment recommendations.`;
+      healthCard.classList.remove('disease');
+      healthIcon.textContent = '🔎';
+      healthLabel.textContent = 'Disease-class candidate';
+      healthLabel.className = 'health-label';
+      healthExplanation.textContent = `Leading model candidate: ${predicted_class.replace(/_+/g, ' ')} (model score ${(confidence * 100).toFixed(1)}%). A model score is not a confirmed diagnosis. Compare the alternatives and seek expert identification before treatment.`;
     }
 
     // 3️⃣ Top 3 Predictions
@@ -1085,41 +1091,26 @@
     top_3_predictions.forEach((item, i) => {
       const el = doc.createElement('div');
       el.className = 'top3-item';
-      el.innerHTML = `<span class="top3-rank">${i + 1}</span><span class="top3-class">${item.class.replace(/_+/g, ' ')}</span><span class="top3-conf">${(item.confidence * 100).toFixed(1)}%</span>`;
+      for (const [className, value] of [
+        ['top3-rank', i + 1],
+        ['top3-class', item.class.replace(/_+/g, ' ')],
+        ['top3-conf', (item.confidence * 100).toFixed(1) + '%']
+      ]) {
+        const span = doc.createElement('span');
+        span.className = className;
+        span.textContent = value;
+        el.appendChild(span);
+      }
       top3List.appendChild(el);
     });
 
-    // 4️⃣ Disease Severity Intelligence (4-tier)
-    const severityCard = doc.getElementById('severityCard');
-    const severityFill = doc.getElementById('severityFill');
-    const severityBadge = doc.getElementById('severityBadge');
-    const severityIcon = doc.getElementById('severityIcon');
-    const severityText = doc.getElementById('severityText');
-    const severityExplanation = doc.getElementById('severityExplanation');
-    severityCard.style.display = 'flex';
-
-    let sevLevel, sevClass, sevIconStr, sevColor, sevWidth, sevExpl;
-    if (healthy || confidence < 0.40) {
-      sevLevel = 'LOW'; sevClass = 'sev-low'; sevIconStr = '🟢'; sevColor = '#4FB286'; sevWidth = 15;
-      sevExpl = 'Disease risk is minimal. Continue regular monitoring and preventive care.';
-    } else if (confidence < 0.65) {
-      sevLevel = 'MODERATE'; sevClass = 'sev-moderate'; sevIconStr = '🟡'; sevColor = '#F59E0B'; sevWidth = 42;
-      sevExpl = 'Moderate disease pressure detected. Begin preventive treatment promptly.';
-    } else if (confidence < 0.85) {
-      sevLevel = 'HIGH'; sevClass = 'sev-high'; sevIconStr = '🟠'; sevColor = '#EA580C'; sevWidth = 72;
-      sevExpl = 'High disease severity. Immediate treatment action is recommended.';
-    } else {
-      sevLevel = 'CRITICAL'; sevClass = 'sev-critical'; sevIconStr = '🔴'; sevColor = '#DC2626'; sevWidth = 95;
-      sevExpl = 'Critical disease level. Urgent intervention required to prevent crop loss.';
-    }
-    severityBadge.className = 'severity-level-badge ' + sevClass;
-    severityIcon.textContent = sevIconStr;
-    severityText.textContent = sevLevel;
-    severityExplanation.textContent = sevExpl;
-    setTimeout(() => {
-      severityFill.style.width = sevWidth + '%';
-      severityFill.style.background = sevColor;
-    }, 100);
+    // Severity requires observations of affected area and progression, not classifier score.
+    doc.getElementById('severityCard').style.display = 'flex';
+    doc.getElementById('severityBadge').className = 'severity-level-badge';
+    doc.getElementById('severityIcon').textContent = '—';
+    doc.getElementById('severityText').textContent = 'NOT ASSESSED';
+    doc.getElementById('severityExplanation').textContent =
+      'This image classifier does not measure affected area, disease pressure, or progression. Assess symptoms on the plant and seek local expert guidance.';
 
     // 5️⃣ Plant Profile
     const profileCard = doc.getElementById('plantProfileCard');
@@ -1172,25 +1163,14 @@
       similarGrid.appendChild(item);
     });
 
-    // 🔟 Update Field Risk Table — add prediction as first row
-    const tbody = doc.getElementById('fieldRiskBody');
-    if (tbody) {
-      const firstRow = tbody.querySelector('tr:first-child');
-      if (firstRow) {
-        const cells = firstRow.querySelectorAll('td');
-        if (cells.length >= 4) {
-          cells[0].textContent = 'Uploaded Crop';
-          cells[1].textContent = plantData.displayName;
-          cells[2].innerHTML = `<span class="risk-badge ${riskClass}">${confidence.toFixed(2)}</span>`;
-          cells[3].textContent = healthy ? 'Healthy' : predicted_class.replace(/_+/g, ' ');
-        }
-      }
-    }
-
-    // 1️⃣1️⃣ Show Treatment, Recovery, Fertilizer cards (content filled by AI)
+    // Keep the field-risk panel separate; a classifier score is not a field risk.
+    // Preserve treatment/recovery/fertilizer panels with honest, case-independent guidance.
     doc.getElementById('treatmentCard').style.display = 'flex';
     doc.getElementById('recoveryCard').style.display = 'flex';
     doc.getElementById('fertilizerCard').style.display = 'flex';
+    generateTreatmentPlan(data);
+    generateRecoveryTimeline(data);
+    _applyFertilizerFallback();
 
     // Hide empty state placeholders now that we have data
     const plantEmpty = doc.getElementById('plantEmptyState');
@@ -1199,27 +1179,24 @@
     if (treatmentEmpty) treatmentEmpty.style.display = 'none';
 
     // 🔊 Announce detection result in the current UI language
-    announceDetectionResult(predicted_class, confidence);
+    announceDetectionResult(data);
   }
 
-  function announceDetectionResult(predictedClass, confidence) {
-    if (!predictedClass) return;
-    const plantName = extractPlantName(predictedClass);
-    const diseaseText = predictedClass.replace(/_+/g, ' ');
-    const confPercent = Math.round((confidence || 0) * 100);
-
+  function announceDetectionResult(data) {
+    if (!data?.predicted_class) return;
+    const candidate = data.predicted_class.replace(/_+/g, ' ');
+    const score = (data.confidence * 100).toFixed(1);
     const messages = {
-      en: `${plantName} detected with ${diseaseText} at ${confPercent}% confidence.`,
-      hi: `${plantName} में ${diseaseText} ${confPercent}% विश्वास के साथ पता चला।`,
-      te: `${plantName} పంటలో ${diseaseText} ${confPercent}% విశ్వసనీయతతో గుర్తించబడింది.`,
-      ta: `${plantName} பயிரில் ${diseaseText} ${confPercent}% நம்பகத்தன்மையுடன் கண்டறியப்பட்டது.`,
-      kn: `${plantName} ಬೆಳೆಯಲ್ಲಿ ${diseaseText} ${confPercent}% ವಿಶ್ವಾಸದೊಂದಿಗೆ ಪತ್ತೆಯಾಗಿದೆ.`,
-      mr: `${plantName} पिकात ${diseaseText} ${confPercent}% विश्वासार्हतेसह आढळले.`,
+      en: `Model candidate: ${candidate}. Model score ${score} percent. Not a confirmed diagnosis.`,
+      hi: `मॉडल का संभावित वर्ग: ${candidate}। स्कोर ${score} प्रतिशत। यह पक्का निदान नहीं है।`,
+      te: `మోడల్ సూచించిన వర్గం: ${candidate}. స్కోరు ${score} శాతం. ఇది నిర్ధారిత నిర్ధారణ కాదు.`,
+      ta: `மாதிரி பரிந்துரைத்த வகை: ${candidate}. மதிப்பெண் ${score} சதவீதம். இது உறுதியான நோயறிதல் அல்ல.`,
+      kn: `ಮಾದರಿಯ ಸೂಚಿಸಿದ ವರ್ಗ: ${candidate}. ಅಂಕ ${score} ಶೇಕಡಾ. ಇದು ದೃಢಪಟ್ಟ ರೋಗನಿರ್ಣಯವಲ್ಲ.`,
+      mr: `मॉडेलचा संभाव्य वर्ग: ${candidate}. स्कोअर ${score} टक्के. हे खात्रीशीर निदान नाही.`,
     };
-
     const msg = messages[currentLang] || messages.en;
     const label = LANGUAGE_CONFIG[currentLang]?.label || 'English';
-    setTimeout(() => speakAI(msg, label), 1000);
+    setTimeout(() => { if (lastPrediction === data) speakAI(msg, label); }, 1000);
   }
 
   function hideResultCards() {
@@ -1248,6 +1225,12 @@
     if (confDisplay) confDisplay.style.display = 'none';
     if (riskChartWrap) riskChartWrap.style.display = 'block';
     if (chartLegend) chartLegend.style.display = 'flex';
+    const riskHeading = doc.getElementById('riskHeading');
+    const riskSubtitle = doc.getElementById('riskSubtitle');
+    const riskChip = doc.getElementById('riskChip');
+    if (riskHeading) riskHeading.textContent = 'Illustrative field risk trend';
+    if (riskSubtitle) riskSubtitle.textContent = 'Example data only; not a measured field-risk trend.';
+    if (riskChip) riskChip.textContent = 'Example';
     // Reset advisory
     resetAdvisory();
     resetTreatment();
@@ -1285,6 +1268,10 @@
     const fb = doc.getElementById('fertilizerBody');
     if (fl) fl.style.display = 'none';
     if (fb) fb.style.display = 'flex';
+    const row = doc.getElementById('fertRecoveryRow');
+    const detail = doc.getElementById('fertRecoveryHelp');
+    if (row) row.style.display = 'none';
+    if (detail) { detail.textContent = '—'; detail.style.display = 'none'; }
   }
 
   function animateValue(el, start, end, duration, formatter) {
@@ -1373,8 +1360,9 @@
     const { predicted_class, confidence } = data;
 
     // Debounce: skip if already running for the same disease
-    if (lastPrediction !== data || _advisoryPending === data) return;
-    _advisoryPending = data;
+    if (lastPrediction !== data || _advisoryPending || lastAdvisory) return;
+    const request = {};
+    _advisoryPending = request;
 
     const plantData = getPlantData(predicted_class);
     const ph = doc.getElementById('advisoryPlaceholder');
@@ -1391,11 +1379,13 @@
 
     // Safety timeout for advisory loading
     const safetyTimer = setTimeout(() => {
-      if (lastPrediction !== data) return;
+      if (lastPrediction !== data || _advisoryPending !== request) return;
       console.warn('[AgriShield] Advisory safety timeout reached');
       if (ld) ld.style.display = 'none';
       if (er) er.style.display = 'block';
       _advisoryPending = false;
+      // The late provider response cannot revive timed-out advice.
+      ph.style.display = 'block';
     }, 20000);
 
     try {
@@ -1417,7 +1407,7 @@
 
       const ai = await safeCall();
       clearTimeout(safetyTimer);
-      if (lastPrediction !== data) return;
+      if (lastPrediction !== data || _advisoryPending !== request) return;
       if (!ai) throw new Error('Advisory returned null');
       lastAdvisory = ai;
 
@@ -1435,89 +1425,57 @@
       if (ai.recovery) sections.push('### Recovery Timeline\n' + ai.recovery);
       if (ai.fertilizer) sections.push('### Recommended Fertilizer\n' + ai.fertilizer);
 
-      const advisoryMarkdown = sections.length ? sections.join('\n\n') : (ai.advisory_markdown || 'AI advisory could not be generated.');
+      const advisoryMarkdown = '### Unverified AI suggestions\nThese suggestions are based on a model candidate, not a confirmed diagnosis, field inspection, or measured severity. Confirm with a local agricultural specialist before applying any treatment or fertilizer.\n\n' +
+        (sections.length ? sections.join('\n\n') : (ai.advisory_markdown || 'AI advisory could not be generated.'));
       ct.innerHTML = renderMarkdown(advisoryMarkdown);
       ct.style.display = 'block';
       ac.style.display = 'flex';
     } catch (err) {
-      if (lastPrediction !== data) { clearTimeout(safetyTimer); return; }
+      if (lastPrediction !== data || _advisoryPending !== request) { clearTimeout(safetyTimer); return; }
       console.error('AI Advisory failed:', err);
       clearTimeout(safetyTimer);
       ld.style.display = 'none';
       if (er) {
         er.style.display = 'block';
       }
+      ph.style.display = 'block';
     } finally {
-      if (_advisoryPending === data) _advisoryPending = false;
+      if (_advisoryPending === request) _advisoryPending = false;
     }
 
     if (lastPrediction !== data) return;
-    // Also populate Treatment Plan, Recovery Timeline, and Fertilizer panels
+    // Only explicit AI advice can update the unverified note panels.
     generateTreatmentPlan(data);
-    generateRecoveryTimeline(data);
-    generateFertilizerPlan(data);
+    if (lastAdvisory) generateFertilizerPlan(data);
   }
 
-  /* ─── Feature 3: Treatment Recommendation Engine ─── */
-  async function generateTreatmentPlan(data) {
-    const treatBody = doc.getElementById('treatmentBody');
-    const treatLoading = doc.getElementById('treatmentLoading');
-
-    treatBody.style.display = 'none';
-    treatLoading.style.display = 'block';
-
-    try {
-      const src = lastAdvisory || {};
-      treatLoading.style.display = 'none';
-      treatBody.style.display = 'flex';
-      doc.getElementById('treatImmediate').textContent = src.immediate || 'Apply appropriate fungicide/bactericide treatment immediately.';
-      doc.getElementById('treatOrganic').textContent = src.organic || 'Use neem oil spray or garlic + chili extract solution.';
-      doc.getElementById('treatChemical').textContent = src.chemical || 'Consult local agricultural extension for specific chemical recommendations.';
-      doc.getElementById('treatPrevention').textContent = src.prevention || 'Maintain proper spacing, avoid overhead watering, ensure good airflow.';
-      doc.getElementById('treatRecovery').textContent = src.recovery || '7–14 days with proper treatment.';
-    } catch (err) {
-      console.error('Treatment plan failed:', err);
-      treatLoading.style.display = 'none';
-      treatBody.style.display = 'flex';
-    }
+  /* ─── Treatment guidance: never infer a treatment from a classifier score ─── */
+  function generateTreatmentPlan(data) {
+    if (lastPrediction !== data) return;
+    const src = lastAdvisory || {};
+    const suggestion = (value, fallback) => typeof value === 'string' && value.trim()
+      ? 'Unverified AI suggestion: ' + value
+      : fallback;
+    doc.getElementById('treatmentLoading').style.display = 'none';
+    doc.getElementById('treatmentBody').style.display = 'flex';
+    doc.getElementById('treatImmediate').textContent = suggestion(src.immediate, 'Confirm the crop and symptoms with a local agricultural specialist before treating.');
+    doc.getElementById('treatOrganic').textContent = suggestion(src.organic, 'Not assessed for this crop.');
+    doc.getElementById('treatChemical').textContent = suggestion(src.chemical, 'Not assessed. Confirm the diagnosis and locally approved product label before use.');
+    doc.getElementById('treatPrevention').textContent = suggestion(src.prevention, 'Inspect affected and surrounding plants; record symptom changes.');
+    doc.getElementById('treatRecovery').textContent = 'Not estimated. Recovery depends on the confirmed cause, extent, growing conditions and response to care.';
   }
 
-  /* ─── Feature 5: Crop Recovery Timeline ─── */
-  async function generateRecoveryTimeline(data) {
-    const { predicted_class, confidence } = data;
-    const plantData = getPlantData(predicted_class);
-    const healthy = isHealthy(predicted_class);
-
-    const recoveryDays = doc.getElementById('recoveryDays');
-    const timelineDetection = doc.getElementById('timelineDetection');
-    const timelineTreatment = doc.getElementById('timelineTreatment');
-    const timelineRecovery = doc.getElementById('timelineRecovery');
-    const step2 = doc.getElementById('timelineStep2');
-    const step3 = doc.getElementById('timelineStep3');
-
-    if (healthy) {
-      recoveryDays.textContent = 'N/A';
-      timelineDetection.textContent = `${plantData.displayName} identified as healthy`;
-      timelineTreatment.textContent = 'No treatment needed';
-      timelineRecovery.textContent = 'Plant is in good health';
-      step2.classList.add('completed');
-      step3.classList.add('completed');
-    } else {
-      // Estimate recovery based on confidence
-      let minDays, maxDays;
-      if (confidence >= 0.85) { minDays = 14; maxDays = 21; }
-      else if (confidence >= 0.65) { minDays = 10; maxDays = 14; }
-      else if (confidence >= 0.40) { minDays = 7; maxDays = 10; }
-      else { minDays = 5; maxDays = 7; }
-
-      recoveryDays.textContent = `${minDays} – ${maxDays} days`;
-      timelineDetection.textContent = `${predicted_class.replace(/_+/g, ' ')} detected on ${new Date().toLocaleDateString()}`;
-      timelineTreatment.textContent = 'Begin recommended treatment immediately';
-      timelineRecovery.textContent = `Full recovery expected within ${maxDays} days`;
-
-      // Animate timeline steps
-      setTimeout(() => step2.classList.add('active'), 600);
-      setTimeout(() => step3.classList.add('active'), 1200);
+  /* ─── Recovery follow-up, not a predicted timeline ─── */
+  function generateRecoveryTimeline(data) {
+    if (lastPrediction !== data) return;
+    doc.getElementById('recoveryDays').textContent = 'Not estimated';
+    doc.getElementById('timelineDetection').textContent =
+      'Model candidate: ' + data.predicted_class.replace(/_+/g, ' ') + ' (unconfirmed)';
+    doc.getElementById('timelineTreatment').textContent = 'Verify symptoms and seek case-specific advice.';
+    doc.getElementById('timelineRecovery').textContent = 'Monitor changes after any confirmed care; no recovery date can be predicted here.';
+    // No treatment or recovery step is automatically marked active/completed.
+    for (const id of ['timelineStep2', 'timelineStep3']) {
+      doc.getElementById(id).classList.remove('active', 'completed');
     }
   }
 
@@ -1725,8 +1683,9 @@
     if (!fertBody || !fertLoading) return;
 
     // Prevent duplicate concurrent calls
-    if (lastPrediction !== data || _fertilizerPending === data) return;
-    _fertilizerPending = data;
+    if (lastPrediction !== data || _fertilizerPending) return;
+    const request = {};
+    _fertilizerPending = request;
 
     // ── STRATEGY: Use advisory data first (no extra API call) ──
     // The advisory already includes fertilizer info. Only call the
@@ -1744,7 +1703,7 @@
 
     // Safety timeout — 8s max, then show fallback
     const safetyTimer = setTimeout(() => {
-      if (lastPrediction !== data) return;
+      if (lastPrediction !== data || _fertilizerPending !== request) return;
       console.warn('[AgriShield] Fertilizer safety timeout reached');
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
@@ -1778,20 +1737,20 @@
       } catch { /* fallback below */ }
 
       clearTimeout(safetyTimer);
-      if (lastPrediction !== data) return;
+      if (lastPrediction !== data || _fertilizerPending !== request) return;
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
 
       if (fertData) {
-        doc.getElementById('fertName').textContent = fertData.fertilizer_name || 'Balanced NPK fertilizer';
-        doc.getElementById('fertNPK').textContent = fertData.npk_ratio || '10-10-10';
-        doc.getElementById('fertMethod').textContent = fertData.application_method || 'Apply near root zone.';
-        doc.getElementById('fertFrequency').textContent = fertData.frequency || 'Every 2–3 weeks.';
+        doc.getElementById('fertName').textContent = fertilizerNote(fertData.fertilizer_name);
+        doc.getElementById('fertNPK').textContent = fertilizerNote(fertData.npk_ratio);
+        doc.getElementById('fertMethod').textContent = fertilizerNote(fertData.application_method);
+        doc.getElementById('fertFrequency').textContent = fertilizerNote(fertData.frequency);
 
         const fertRecoveryRow = doc.getElementById('fertRecoveryRow');
         const fertRecovery = doc.getElementById('fertRecoveryHelp');
         if (fertRecovery && fertData.disease_recovery_help) {
-          fertRecovery.textContent = fertData.disease_recovery_help;
+          fertRecovery.textContent = fertilizerNote(fertData.disease_recovery_help);
           fertRecovery.style.display = 'block';
           if (fertRecoveryRow) fertRecoveryRow.style.display = '';
         }
@@ -1801,40 +1760,29 @@
     } catch (err) {
       console.error('[AgriShield] Fertilizer plan failed:', err);
       clearTimeout(safetyTimer);
-      if (lastPrediction !== data) return;
+      if (lastPrediction !== data || _fertilizerPending !== request) return;
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
       _applyFertilizerFallback();
     } finally {
-      if (_fertilizerPending === data) _fertilizerPending = false;
+      if (_fertilizerPending === request) _fertilizerPending = false;
     }
   }
 
-  /** Parse fertilizer info from the advisory response text */
-  function _applyFertilizerFromAdvisory(advisory) {
-    const fertName = doc.getElementById('fertName');
-    const fertNPK = doc.getElementById('fertNPK');
-    const fertMethod = doc.getElementById('fertMethod');
-    const fertFrequency = doc.getElementById('fertFrequency');
+  function fertilizerNote(value) {
+    return typeof value === 'string' && value.trim() ? 'Unverified AI suggestion: ' + value : 'Not assessed';
+  }
 
-    // Advisory may have structured fertilizer text
-    const fertText = advisory.fertilizer || '';
-    if (fertName) fertName.textContent = fertText || 'Balanced NPK fertilizer';
-    if (fertNPK) fertNPK.textContent = advisory.npk || '10-10-10';
-    if (fertMethod) fertMethod.textContent = advisory.method || 'Apply near root zone.';
-    if (fertFrequency) fertFrequency.textContent = advisory.frequency || 'Every 2–3 weeks.';
+  /** Preserve only supplied advice; never invent a nutrient ratio or schedule. */
+  function _applyFertilizerFromAdvisory(advisory) {
+    doc.getElementById('fertName').textContent = fertilizerNote(advisory.fertilizer);
+    doc.getElementById('fertNPK').textContent = fertilizerNote(advisory.npk);
+    doc.getElementById('fertMethod').textContent = fertilizerNote(advisory.method);
+    doc.getElementById('fertFrequency').textContent = fertilizerNote(advisory.frequency);
   }
 
   function _applyFertilizerFallback() {
-    const src = lastAdvisory || {};
-    const fertName = doc.getElementById('fertName');
-    const fertNPK = doc.getElementById('fertNPK');
-    const fertMethod = doc.getElementById('fertMethod');
-    const fertFrequency = doc.getElementById('fertFrequency');
-    if (fertName) fertName.textContent = src.fertilizer || 'Balanced NPK fertilizer';
-    if (fertNPK) fertNPK.textContent = src.npk || '10-10-10';
-    if (fertMethod) fertMethod.textContent = src.method || 'Apply near root zone, avoid direct stem contact.';
-    if (fertFrequency) fertFrequency.textContent = src.frequency || 'Every 2–3 weeks.';
+    _applyFertilizerFromAdvisory(lastAdvisory || {});
   }
 
   /* ─── Advisory Copy & Download ─── */
@@ -1846,7 +1794,7 @@
     if (e.target.closest('#downloadAdvisoryBtn')) {
       const text = doc.getElementById('advisoryContent')?.innerText;
       if (!text) return;
-      const header = `AgriShield AI — Crop Disease Advisory\n${'='.repeat(40)}\nDate: ${new Date().toLocaleString()}\nDisease: ${lastPrediction?.predicted_class || 'Unknown'}\nConfidence: ${lastPrediction ? (lastPrediction.confidence * 100).toFixed(1) + '%' : 'N/A'}\n${'='.repeat(40)}\n\n`;
+      const header = `AgriShield AI — Crop Disease Advisory\n${'='.repeat(40)}\nDate: ${new Date().toLocaleString()}\nModel candidate: ${lastPrediction?.predicted_class || 'Unknown'}\nModel score: ${lastPrediction ? (lastPrediction.confidence * 100).toFixed(1) + '%' : 'N/A'}\nUnverified AI advice; not a confirmed diagnosis or measured severity.\n${'='.repeat(40)}\n\n`;
       const blob = new Blob([header + text], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = doc.createElement('a'); a.href = url; a.download = `agrishield-advisory-${Date.now()}.txt`;
@@ -2113,7 +2061,7 @@
   function updateChatContext(data) {
     const chatContext = doc.getElementById('chatContext');
     if (chatContext) {
-      chatContext.textContent = data ? `Context: ${data.predicted_class.replace(/_+/g, ' ')} (${(data.confidence * 100).toFixed(0)}%)` : 'Context: No confirmed crop identification';
+      chatContext.textContent = data ? `Context: model candidate ${data.predicted_class.replace(/_+/g, ' ')} (${(data.confidence * 100).toFixed(1)}% score, unconfirmed)` : 'Context: No confirmed crop identification';
     }
   }
 
