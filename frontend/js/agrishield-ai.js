@@ -1,7 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
    AgriShield AI — Puter.js Integration Layer v2.0
    Provides: AI Advisory, Chatbot, Vision Fallback, Voice, Forecasting
-   Engine: Puter.js (free, unlimited OpenAI access — no API key needed)
+   Engine: optional Puter.js SDK for explicitly requested AI features
    Fallback: Gemini Vision via ai-server (only when Puter vision fails)
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -43,45 +43,52 @@
         'ja': 'ja-JP', 'zh': 'zh-CN', 'ar': 'ar-SA'
     };
 
-    // ── Puter.js Silent Initialization ──────────────────────────────
+    // ── Lazy optional SDK loading ───────────────────────────────────
+    // Never load third-party AI code or attempt silent sign-in on page startup.
+    // Explicit AI entrypoints call this helper; the SDK's normal authorization
+    // flow, if required, remains under the user's control.
     let _puterInitPromise = null;
 
-    async function initPuter() {
-        if (window.AgriShield.puterReady) return true;
+    function initPuter() {
+        if (window.puter?.ai) {
+            window.AgriShield.puterReady = true;
+            return Promise.resolve(true);
+        }
         if (_puterInitPromise) return _puterInitPromise;
-
-        _puterInitPromise = new Promise((resolve) => {
-            const tryInit = () => {
-                if (window.puter && puter.auth) {
-                    try {
-                        puter.auth.signIn({ silent: true })
-                            .then(() => { window.AgriShield.puterReady = true; resolve(true); })
-                            .catch(() => { window.AgriShield.puterReady = true; resolve(true); });
-                    } catch {
-                        window.AgriShield.puterReady = true;
-                        resolve(true);
-                    }
-                } else {
-                    const checkPuter = setInterval(() => {
-                        if (window.puter) {
-                            clearInterval(checkPuter);
-                            try {
-                                puter.auth.signIn({ silent: true })
-                                    .then(() => { window.AgriShield.puterReady = true; resolve(true); })
-                                    .catch(() => { window.AgriShield.puterReady = true; resolve(true); });
-                            } catch {
-                                window.AgriShield.puterReady = true;
-                                resolve(true);
-                            }
-                        }
-                    }, 200);
-                    setTimeout(() => { clearInterval(checkPuter); window.AgriShield.puterReady = true; resolve(true); }, 5000);
+        window.AgriShield.puterReady = false;
+        const pending = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://js.puter.com/v2/';
+            script.async = true;
+            script.referrerPolicy = 'no-referrer';
+            let settled = false;
+            const finish = ready => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                script.onload = null;
+                script.onerror = null;
+                if (ready) resolve(true);
+                else {
+                    script.remove();
+                    reject(new Error('Optional AI SDK unavailable'));
                 }
             };
-            tryInit();
+            const timer = setTimeout(() => finish(false), 10000);
+            script.onload = () => finish(!!window.puter?.ai);
+            script.onerror = () => finish(false);
+            try { document.head.appendChild(script); }
+            catch { finish(false); }
         });
-
-        return _puterInitPromise;
+        _puterInitPromise = pending;
+        pending.then(() => {
+            window.AgriShield.puterReady = true;
+            if (_puterInitPromise === pending) _puterInitPromise = null;
+        }, () => {
+            window.AgriShield.puterReady = false;
+            if (_puterInitPromise === pending) _puterInitPromise = null;
+        });
+        return pending;
     }
 
     // ── Helper: Extract AI text response safely (universal) ─────────
@@ -339,51 +346,34 @@ Keep answers concise, practical, and under 150 words.`;
     }
 
     // ══════════════════════════════════════════════════════════════════
-    //  7-DAY CROP RISK FORECAST via Puter.js
+    //  Optional weather summary, never a crop-risk prediction
     // ══════════════════════════════════════════════════════════════════
 
-    async function generateRiskForecastAI(weatherData, crop, language) {
+    async function generateRiskForecastAI(weatherData, _crop, language) {
+        if (!Array.isArray(weatherData) || !weatherData.length || weatherData.length > 40 ||
+            weatherData.some(row => !row || typeof row.timeUtc !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(row.timeUtc) ||
+                !Number.isFinite(row.tempC) || !Number.isFinite(row.humidityPercent) ||
+                !Number.isFinite(row.windKmh) || (row.rainMm3h !== null && !Number.isFinite(row.rainMm3h)))) return null;
         const langName = LANGUAGE_MAP[language] || 'English';
+        const weatherSummary = weatherData.map(row => row.timeUtc + ': temperature ' + row.tempC + ' °C; humidity ' +
+            row.humidityPercent + '%; rain per 3h ' + (row.rainMm3h === null ? 'not reported' : row.rainMm3h + ' mm') +
+            '; wind ' + row.windKmh + ' km/h').join('\n');
+        const prompt = `Summarize ONLY the following supplied provider weather forecast intervals in ${langName}.
+These are forecasts, not measured observations. Preserve units and uncertainty. Rain not reported is unknown.
+Do not invent values, locations, missing intervals, disease predictions, numerical risk scores, recovery estimates or treatment recommendations.
+Return JSON only: {"summary":"brief weather-only summary"}.
 
-        const weatherSummary = (weatherData || []).map((d, i) =>
-            `Day ${i + 1}: Temp=${d.temp}°C, Humidity=${d.humidity}%, Rainfall=${d.rainfall}mm, Wind=${d.windSpeed}km/h`
-        ).join('\n');
-
-        const prompt = `You are an agricultural risk analyst.
-IMPORTANT: Respond ONLY in ${langName}.
-
-Crop: ${crop || 'General crops'}
-
-Weather forecast for next 7 days:
-${weatherSummary}
-
-Risk analysis rules:
-- High humidity (>70%) + moderate temperature (20-30°C) → fungal disease risk
-- Heavy rainfall (>15mm/day) → leaf disease risk
-- Hot (>35°C) + dry (humidity <30%) → pest risk
-- Strong winds (>30km/h) → physical damage risk
-
-Return ONLY valid JSON:
-{
-  "forecast": [
-    {"day": 1, "risk": "Low", "score": 0.2, "threats": ["threat1"]},
-    ...for all 7 days
-  ],
-  "summary": "2-3 sentence overall risk summary in ${langName}",
-  "recommendation": "Specific action in ${langName}"
-}`;
+${weatherSummary}`;
 
         try {
             await initPuter();
             const response = await puter.ai.chat(prompt, { model: 'gpt-4o' });
-            const rawText = extractAIText(response);
-            const parsed = extractJSON(rawText);
-            if (parsed) {
-                console.log('[AgriShield] ✅ Puter.js risk forecast generated');
-                return parsed;
+            const parsed = extractJSON(extractAIText(response));
+            if (parsed && typeof parsed.summary === 'string' && parsed.summary.trim() && parsed.summary.length <= 3000) {
+                return { summary: parsed.summary.trim() };
             }
-        } catch (err) {
-            console.error('[AgriShield] Risk forecast AI failed:', err);
+        } catch {
+            console.warn('[AgriShield] Optional weather summary unavailable');
         }
         return null;
     }
@@ -558,15 +548,7 @@ Return ONLY valid JSON:
         LANGUAGE_LOCALE_MAP
     };
 
-    // ── Auto-init Puter.js on page load ─────────────────────────────
-    window.addEventListener('load', async () => {
-        try {
-            await initPuter();
-            console.log('[AgriShield] ✅ Puter.js initialized silently');
-        } catch {
-            console.log('[AgriShield] ⚠️ Puter.js init deferred — will retry on first AI call');
-        }
-    });
+    // SDK initialization is deferred until an actual AI entrypoint is used.
 
     console.log('[AgriShield] 🌾 AI Integration Layer v2.0 loaded');
 })();

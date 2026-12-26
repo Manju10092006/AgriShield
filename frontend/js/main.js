@@ -1486,131 +1486,243 @@
     }
   }
 
-  /* ─── Feature 8: AI Crop Risk Forecast (7-Day) ─── */
-  async function initCropRiskForecast() {
-    const forecastCard = doc.getElementById('cropRiskForecastCard');
-    if (!forecastCard) return;
-    forecastCard.style.display = 'flex';
+  /* ─── Weather outlook: explicit, bounded provider request ─── */
+  const WEATHER_FORECAST_URL = 'https://api.openweathermap.org/data/2.5/forecast';
+  const WEATHER_MAX_INTERVALS = 40;
+  const WEATHER_MAX_RESPONSE_BYTES = 1024 * 1024;
 
-    // Fetch 7-day weather data from OpenWeatherMap (or simulate if no API key)
-    let weatherData;
+  async function readWeatherPayload(response) {
+    const mediaType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const declaredLength = Number(response.headers.get('content-length'));
+    if (!response.ok || mediaType !== 'application/json' || declaredLength > WEATHER_MAX_RESPONSE_BYTES || !response.body) {
+      if (response.body) { try { await response.body.cancel(); } catch { /* already closed */ } }
+      throw new Error('Forecast unavailable');
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8', {fatal:true});
+    let length = 0, json = '', done = false;
     try {
-      // Try OpenWeatherMap API (user can set their own key)
-      const OWM_KEY = localStorage.getItem('owm_api_key') || '';
-      if (OWM_KEY) {
-        const lat = localStorage.getItem('farm_lat') || '17.3850';
-        const lon = localStorage.getItem('farm_lon') || '78.4867';
-        const weatherRes = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${OWM_KEY}&units=metric&cnt=56`);
-        if (weatherRes.ok) {
-          const weatherJson = await weatherRes.json();
-          // Group by day (take one reading per day)
-          const dailyMap = {};
-          weatherJson.list.forEach(item => {
-            const day = item.dt_txt.split(' ')[0];
-            if (!dailyMap[day]) {
-              dailyMap[day] = {
-                temp: item.main.temp,
-                humidity: item.main.humidity,
-                rainfall: (item.rain && item.rain['3h']) || 0,
-                windSpeed: item.wind.speed * 3.6 // m/s to km/h
-              };
-            }
-          });
-          weatherData = Object.values(dailyMap).slice(0, 7);
-        }
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) { done = true; break; }
+        length += chunk.value.byteLength;
+        if (length > WEATHER_MAX_RESPONSE_BYTES) throw new Error('Forecast response exceeds limit');
+        json += decoder.decode(chunk.value, {stream:true});
       }
-    } catch { /* fallback */ }
+      json += decoder.decode();
+      return JSON.parse(json);
+    } finally {
+      if (!done) { try { await reader.cancel(); } catch { /* already closed */ } }
+      reader.releaseLock();
+    }
+  }
 
-    // Fallback: simulated weather
-    if (!weatherData || weatherData.length < 7) {
-      weatherData = [
-        { temp: 28, humidity: 65, rainfall: 2, windSpeed: 12 },
-        { temp: 30, humidity: 72, rainfall: 8, windSpeed: 10 },
-        { temp: 27, humidity: 78, rainfall: 15, windSpeed: 8 },
-        { temp: 26, humidity: 82, rainfall: 20, windSpeed: 15 },
-        { temp: 29, humidity: 68, rainfall: 5, windSpeed: 11 },
-        { temp: 31, humidity: 55, rainfall: 0, windSpeed: 18 },
-        { temp: 28, humidity: 60, rainfall: 3, windSpeed: 14 }
-      ];
+  function weatherCoordinate(value, minimum, maximum) {
+    if (typeof value === 'string' && !value.trim()) return null;
+    const number = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+    return Number.isFinite(number) && number >= minimum && number <= maximum ? number : null;
+  }
+
+  function validateWeatherForecast(payload, now = Date.now()) {
+    if (!payload || String(payload.cod) !== '200' || !Array.isArray(payload.list) ||
+        payload.list.length < 1 || payload.list.length > WEATHER_MAX_INTERVALS) {
+      throw new Error('Invalid forecast response');
+    }
+    let previous = 0;
+    return payload.list.map(item => {
+      // The documented 5-day endpoint returns 3-hour UTC forecast intervals.
+      const ms = item?.dt * 1000;
+      const temp = item?.main?.temp, humidity = item?.main?.humidity, wind = item?.wind?.speed;
+      if (!Number.isSafeInteger(item?.dt) || ms <= previous || ms < now - 10800000 || ms > now + 6 * 86400000 ||
+          !Number.isFinite(temp) || temp < -100 || temp > 100 ||
+          !Number.isFinite(humidity) || humidity < 0 || humidity > 100 ||
+          !Number.isFinite(wind) || wind < 0 || wind > 200) {
+        throw new Error('Invalid forecast interval');
+      }
+      const rainMm = item.rain === undefined ? null : item.rain?.['3h'];
+      if (rainMm !== null && (!Number.isFinite(rainMm) || rainMm < 0 || rainMm > 1000000)) {
+        throw new Error('Invalid precipitation interval');
+      }
+      previous = ms;
+      return { timeUtc: new Date(ms).toISOString(), tempC: temp, humidityPercent: humidity,
+        rainMm3h: rainMm, windKmh: wind * 3.6 };
+    });
+  }
+
+  // Original heuristic conditions, re-expressed as illustrative flags only.
+  // They are not calibrated crop-specific disease or loss probabilities.
+  function weatherScreeningNotes(row) {
+    const notes = [];
+    if (row.humidityPercent > 70 && row.tempC >= 20 && row.tempC <= 30) notes.push('Humidity >70% with 20–30°C');
+    if (row.rainMm3h !== null && row.rainMm3h > 15) notes.push('Rain >15 mm / 3h');
+    else if (row.rainMm3h !== null && row.rainMm3h > 8) notes.push('Rain >8 mm / 3h');
+    if (row.tempC > 35 && row.humidityPercent < 30) notes.push('Temperature >35°C and humidity <30%');
+    if (row.windKmh > 30) notes.push('Wind >30 km/h');
+    return notes;
+  }
+
+  function initCropRiskForecast() {
+    const form = doc.getElementById('weatherForecastForm');
+    if (!form) return;
+    const lat = doc.getElementById('forecastLatitude');
+    const lon = doc.getElementById('forecastLongitude');
+    const status = doc.getElementById('forecastStatus');
+    const body = doc.getElementById('forecastBody');
+    const info = doc.getElementById('forecastExplanation');
+    const submit = doc.getElementById('fetchWeatherForecastBtn');
+    const saved = doc.getElementById('useSavedForecastLocationBtn');
+    const ask = doc.getElementById('requestForecastSummaryBtn');
+    let generation = 0, active = null, rows = null;
+
+    function clearResult(message = 'No forecast loaded. Choose a location and request the configured provider.') {
+      generation++;
+      if (active) active.abort();
+      active = null;
+      rows = null;
+      body.replaceChildren();
+      body.removeAttribute('tabindex');
+      info.textContent = '';
+      info.style.display = 'none';
+      ask.hidden = true;
+      ask.disabled = false;
+      submit.disabled = false;
+      lat.removeAttribute('aria-invalid');
+      lon.removeAttribute('aria-invalid');
+      status.textContent = message;
     }
 
-    // Local risk score calculation (no AI call needed for the chart)
-    const forecast = weatherData.map((d, i) => {
-      let score = 0;
-      const threats = [];
-      // Fungal risk: high humidity + moderate temp
-      if (d.humidity > 70 && d.temp >= 20 && d.temp <= 30) { score += 0.35; threats.push('Fungal disease risk'); }
-      // Leaf disease: heavy rainfall
-      if (d.rainfall > 15) { score += 0.30; threats.push('Leaf disease risk'); }
-      else if (d.rainfall > 8) { score += 0.15; threats.push('Moderate rain'); }
-      // Pest risk: hot + dry
-      if (d.temp > 35 && d.humidity < 30) { score += 0.25; threats.push('Pest risk'); }
-      // Wind damage
-      if (d.windSpeed > 30) { score += 0.15; threats.push('Wind damage risk'); }
-      // Base risk
-      score = Math.min(1, score + 0.1);
-      let risk;
-      if (score < 0.3) risk = 'Low';
-      else if (score < 0.55) risk = 'Moderate';
-      else if (score < 0.75) risk = 'High';
-      else risk = 'Critical';
-      return { day: i + 1, risk, score: parseFloat(score.toFixed(2)), threats, weather: d };
+    function cell(label, value) {
+      const el = doc.createElement('div');
+      const caption = doc.createElement('span');
+      caption.className = 'weather-reading-label';
+      caption.textContent = label;
+      const data = doc.createElement('strong');
+      data.textContent = value;
+      el.append(caption, data);
+      return el;
+    }
+
+    function renderForecast(items) {
+      body.replaceChildren();
+      body.setAttribute('tabindex', '0');
+      for (const item of items) {
+        const row = doc.createElement('article');
+        row.className = 'weather-interval';
+        const heading = doc.createElement('h3');
+        heading.textContent = item.timeUtc.slice(0, 16).replace('T', ' ') + ' UTC';
+        const readings = doc.createElement('div');
+        readings.className = 'weather-readings';
+        readings.append(
+          cell('Temperature', item.tempC.toFixed(1) + ' °C'),
+          cell('Humidity', item.humidityPercent.toFixed(0) + '%'),
+          cell('Rain / 3h', item.rainMm3h === null ? 'Not reported' : item.rainMm3h.toFixed(1) + ' mm'),
+          cell('Wind', item.windKmh.toFixed(1) + ' km/h')
+        );
+        const flags = doc.createElement('p');
+        flags.className = 'weather-screening-notes';
+        const notes = weatherScreeningNotes(item);
+        flags.textContent = notes.length ? 'Illustrative conditions: ' + notes.join(' · ')
+          : 'No listed illustrative conditions matched; not an assessment of crop risk.';
+        row.append(heading, readings, flags);
+        body.appendChild(row);
+      }
+    }
+
+    clearResult();
+    lat.addEventListener('input', () => clearResult());
+    lon.addEventListener('input', () => clearResult());
+    form.addEventListener('reset', () => clearResult());
+
+    // Explicit local-only action: no saved location is read on startup.
+    saved.addEventListener('click', () => {
+      clearResult();
+      let storedLat, storedLon;
+      try {
+        storedLat = weatherCoordinate(localStorage.getItem('farm_lat'), -90, 90);
+        storedLon = weatherCoordinate(localStorage.getItem('farm_lon'), -180, 180);
+      } catch { /* unavailable */ }
+      if (storedLat == null || storedLon == null) {
+        status.textContent = 'No valid configured location is available. Enter coordinates yourself.';
+        return;
+      }
+      lat.value = String(storedLat);
+      lon.value = String(storedLon);
+      status.textContent = 'Configured coordinates loaded locally. No request sent. Review before requesting.';
     });
 
-    // Render the 7-day forecast
-    const forecastBody = doc.getElementById('forecastBody');
-    if (forecastBody) {
-      forecastBody.innerHTML = '';
-      const riskColors = { Low: '#4FB286', Moderate: '#F59E0B', High: '#EA580C', Critical: '#DC2626' };
-      forecast.forEach(f => {
-        const dayName = new Date(Date.now() + (f.day - 1) * 86400000).toLocaleDateString(undefined, { weekday: 'short' });
-        const el = doc.createElement('div');
-        el.className = 'forecast-day';
-        el.innerHTML = `
-          <span class="forecast-day-label">${dayName}</span>
-          <div class="forecast-bar-track"><div class="forecast-bar-fill" style="width:${f.score * 100}%;background:${riskColors[f.risk]}"></div></div>
-          <span class="forecast-risk-label" style="color:${riskColors[f.risk]}">${f.risk}</span>
-        `;
-        el.title = f.threats.join(', ') || 'Normal conditions';
-        forecastBody.appendChild(el);
-      });
-    }
-
-    // Get AI explanation via Puter.js (primary) with Gemini fallback
-    const forecastExplanation = doc.getElementById('forecastExplanation');
-    if (forecastExplanation) {
-      try {
-        let aiData = null;
-        // Try Puter.js first
-        if (window.AgriShieldAI) {
-          aiData = await window.AgriShieldAI.generateRiskForecastAI(
-            weatherData,
-            lastPrediction ? extractPlantName(lastPrediction.predicted_class) : 'General crops',
-            currentLang
-          );
-        }
-        // Gemini fallback
-        if (!aiData) {
-          const aiRes = await fetch(AI_BASE + '/risk-forecast', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              weatherData,
-              crop: lastPrediction ? extractPlantName(lastPrediction.predicted_class) : 'General crops',
-              language: LANGUAGE_CONFIG[currentLang]?.label || 'English'
-            })
-          });
-          if (aiRes.ok) aiData = await aiRes.json();
-        }
-        if (aiData) {
-          forecastExplanation.textContent = (aiData.summary || '') + ' ' + (aiData.recommendation || '');
-          forecastExplanation.style.display = 'block';
-        }
-      } catch {
-        forecastExplanation.textContent = 'Risk forecast AI explanation unavailable.';
-        forecastExplanation.style.display = 'block';
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      clearResult();
+      const latitude = weatherCoordinate(lat.valueAsNumber, -90, 90);
+      const longitude = weatherCoordinate(lon.valueAsNumber, -180, 180);
+      if (latitude == null || longitude == null) {
+        if (latitude == null) lat.setAttribute('aria-invalid', 'true');
+        if (longitude == null) lon.setAttribute('aria-invalid', 'true');
+        status.textContent = 'Enter valid latitude (−90 to 90) and longitude (−180 to 180).';
+        (latitude == null ? lat : lon).focus();
+        return;
       }
-    }
+      let key = '';
+      try { key = (localStorage.getItem('owm_api_key') || '').trim(); } catch { /* unavailable */ }
+      if (!key || key.length > 256 || /[\x00-\x1f]/.test(key)) {
+        status.textContent = 'Weather provider not configured in this browser. No request sent.';
+        return;
+      }
+      const requestGeneration = generation;
+      const controller = new AbortController();
+      active = controller;
+      submit.disabled = true;
+      status.textContent = 'Requesting configured weather provider…';
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const url = new URL(WEATHER_FORECAST_URL);
+        url.search = new URLSearchParams({lat:String(latitude),lon:String(longitude),appid:key,units:'metric'});
+        const response = await fetch(url, {signal:controller.signal,cache:'no-store',credentials:'omit',
+          redirect:'error',referrerPolicy:'no-referrer'});
+        const payload = await readWeatherPayload(response);
+        const validated = validateWeatherForecast(payload);
+        if (generation !== requestGeneration || controller.signal.aborted) return;
+        rows = validated;
+        renderForecast(rows);
+        status.textContent = 'OpenWeather provider forecast: ' + rows.length + ' returned intervals (UTC). Not field observations or a disease forecast.';
+        ask.hidden = false;
+      } catch {
+        if (generation !== requestGeneration) return;
+        rows = null;
+        body.replaceChildren();
+        body.removeAttribute('tabindex');
+        status.textContent = 'Forecast unavailable. No example values were substituted.';
+      } finally {
+        clearTimeout(timeout);
+        if (generation === requestGeneration) {
+          active = null;
+          submit.disabled = false;
+          if (controller.signal.aborted && !rows) status.textContent = 'Forecast unavailable. No example values were substituted.';
+        }
+      }
+    });
+
+    ask.addEventListener('click', async () => {
+      if (!rows || ask.disabled) return;
+      const requestGeneration = generation;
+      const intervals = rows;
+      ask.disabled = true;
+      info.style.display = 'block';
+      info.textContent = 'Requesting unverified AI weather summary…';
+      try {
+        const service = window.AgriShieldAI;
+        if (!service || typeof service.generateRiskForecastAI !== 'function') throw new Error('AI unavailable');
+        // Only validated forecast readings are sent, not coordinates, provider key or crop data.
+        const response = await service.generateRiskForecastAI(intervals, null, currentLang);
+        if (generation !== requestGeneration || rows !== intervals) return;
+        if (!response || typeof response.summary !== 'string' || !response.summary.trim() || response.summary.length > 3000) throw new Error('AI unavailable');
+        info.textContent = 'Unverified AI weather summary (not a disease prediction or treatment instruction): ' + response.summary;
+      } catch {
+        if (generation === requestGeneration && rows === intervals) info.textContent = 'Unverified AI summary unavailable. Provider forecast remains available.';
+      } finally {
+        if (generation === requestGeneration && rows === intervals) ask.disabled = false;
+      }
+    });
   }
 
   /* ─── Rainfall comparison: explicitly user-entered, local and non-diagnostic ─── */

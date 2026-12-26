@@ -376,3 +376,42 @@
   .dashboard-body .rainfall-inputs {grid-template-columns:minmax(0,1fr);}
   .dashboard-body .rain-series-empty {min-height:205px;}
 }
+
+/* Explicit weather-provider outlook: no synthesized risk bars. */
+.dashboard-body .weather-forecast-form {
+  display:flex;flex-direction:column;gap:13px;min-width:0;
+}
+.dashboard-body #forecastScope,.dashboard-body .weather-forecast-note,.dashboard-body .weather-ai-actions p {
+  color:var(--field-quiet);font-size:13px;line-height:1.55;margin:0;
+}
+.dashboard-body .weather-forecast-note a {color:var(--field-ink);text-decoration:underline;text-underline-offset:3px;}
+.dashboard-body .weather-location-inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.dashboard-body .weather-location-inputs>div {min-width:0;}
+.dashboard-body .weather-location-inputs label {display:block;color:var(--field-ink);font-size:12px;font-weight:650;margin:0 0 6px;}
+.dashboard-body .weather-location-inputs input {
+  width:100%;min-width:0;min-height:44px;padding:8px 11px;background:#fff;color:var(--field-ink);
+  border:1px solid #9eafaa;border-radius:2px;font:600 16px/1.4 var(--field-mono);
+}
+.dashboard-body .weather-location-inputs input[aria-invalid="true"]{border:2px solid #9f3329;}
+.dashboard-body .weather-actions {display:flex;flex-wrap:wrap;gap:8px;}
+.dashboard-body .weather-forecast-status {
+  color:var(--field-ink);font-size:14px;font-weight:600;padding:12px 13px;background:var(--field-paper);
+  border:1px solid var(--field-rule);margin:0;overflow-wrap:anywhere;
+}
+.dashboard-body #forecastBody {display:grid;grid-template-columns:minmax(0,1fr);height:auto;max-height:370px;min-width:0;gap:0;overflow:auto;align-items:start;}
+.dashboard-body #forecastBody:empty {display:none;}
+.dashboard-body .weather-interval {min-width:0;border-top:1px solid var(--field-rule);padding:13px 0;overflow-wrap:anywhere;}
+.dashboard-body .weather-interval h3 {font:700 12px/1.4 var(--field-mono);margin:0 0 10px;color:var(--field-ink);}
+.dashboard-body .weather-readings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.dashboard-body .weather-readings>div {min-width:0;background:var(--field-paper);padding:8px;}
+.dashboard-body .weather-reading-label {display:block;font:600 10px/1.4 var(--field-mono);color:var(--field-quiet);text-transform:uppercase;letter-spacing:.06em;}
+.dashboard-body .weather-readings strong {color:var(--field-ink);font:700 13px/1.5 var(--field-mono);overflow-wrap:anywhere;}
+.dashboard-body .weather-screening-notes {color:var(--field-quiet);font-size:12px;line-height:1.5;margin:10px 0 0;}
+.dashboard-body .weather-ai-actions {display:flex;flex-direction:column;align-items:flex-start;gap:8px;}
+.dashboard-body #requestForecastSummaryBtn[hidden] {display:none!important;}
+.dashboard-body #requestForecastSummaryBtn:disabled {opacity:.75;cursor:wait;}
+.dashboard-body #forecastExplanation {border:1px solid var(--field-rule);border-radius:2px;background:var(--field-paper);color:var(--field-ink);padding:12px;overflow-wrap:anywhere;}
+@media(max-width:640px){
+  .dashboard-body .weather-location-inputs {grid-template-columns:minmax(0,1fr);}
+  .dashboard-body .weather-actions button {max-width:100%;white-space:normal;}
+}
