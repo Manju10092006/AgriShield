@@ -521,3 +521,21 @@
   .dashboard-body .overview-sample-content .dash-stats-row {grid-template-columns:minmax(0,1fr);}
   .dashboard-body .overview-readout {padding:14px;}
 }
+
+/* Chat is a non-modal disclosure. Closed controls must not be focusable;
+   when open, preserve the composer even at a short or zoom-reflow viewport. */
+.dashboard-body .chat-panel[hidden] {display:none!important;}
+.dashboard-body .chat-panel {
+  width:min(340px, calc(100vw - 28px));max-height:min(440px, calc(100vh - 96px));
+  max-height:min(440px, calc(100dvh - 96px));
+  display:flex;flex-direction:column;min-height:0;overflow:auto;
+}
+.dashboard-body .chat-header,.dashboard-body .chat-input-row {flex:0 0 auto;min-width:0;}
+.dashboard-body .chat-panel .chat-subtitle {color:var(--field-quiet);overflow-wrap:anywhere;}
+.dashboard-body #voiceConfigStatus,.dashboard-body #chatSendDisclosure {padding:5px 14px;margin:0;flex:0 0 auto;}
+.dashboard-body #voiceConfigStatus[hidden] {display:none!important;}
+.dashboard-body .chat-body {flex:1 1 auto;min-height:64px;overflow-y:auto;}
+.dashboard-body .chat-message {overflow-wrap:anywhere;}
+.dashboard-body .chat-input-row input {min-width:0;min-height:44px;}
+.dashboard-body .chat-input-row button {min-height:44px;flex-shrink:0;}
+.dashboard-body .chat-input-row input::placeholder {color:var(--field-quiet);opacity:1;}

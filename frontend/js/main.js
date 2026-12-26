@@ -1910,16 +1910,31 @@
   function initChatWidget() {
     const widget = doc.getElementById('chatWidget');
     const toggle = doc.getElementById('chatToggle');
+    const panel = doc.getElementById('chatPanel');
     const form = doc.getElementById('chatForm');
     const input = doc.getElementById('chatInput');
     const body = doc.getElementById('chatBody');
     const voiceBtn = doc.getElementById('voiceBtn');
     const voiceToggle = doc.getElementById('voiceToggle');
-    if (!widget || !toggle || !form || !input || !body) return;
+    if (!widget || !toggle || !panel || !form || !input || !body) return;
 
-    toggle.addEventListener('click', () => {
-      widget.classList.toggle('is-open');
-      if (widget.classList.contains('is-open')) setTimeout(() => input.focus(), 200);
+    // A transparent panel is still keyboard-focusable unless it is truly hidden.
+    function setChatOpen(open, restoreFocus = false) {
+      widget.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      panel.hidden = !open;
+      panel.inert = !open;
+      if (open) input.focus();
+      else if (restoreFocus) toggle.focus({ preventScroll: true });
+    }
+    setChatOpen(false);
+    toggle.addEventListener('click', () => setChatOpen(!widget.classList.contains('is-open'), true));
+    widget.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && widget.classList.contains('is-open')) {
+        event.preventDefault();
+        event.stopPropagation();
+        setChatOpen(false, true);
+      }
     });
 
     // ── Feature 7: Voice Assistant (SpeechRecognition) ──
