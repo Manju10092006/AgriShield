@@ -9,3 +9,9 @@
 @media(max-width:500px){.controls:has(#compare:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:4px}.controls:has(#compare:not([hidden])) button{text-align:left}.views figcaption{font-size:.68rem}}
 @media(max-width:345px){.mast-inner{gap:8px}.brand{font-size:.94rem}.mast nav a,.method-link{font-size:.65rem}.brand svg{width:17px;height:17px}.method-link{padding-inline:5px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Direct route between the examination bench and the complete workspace. */
+.workspace-links{display:flex;align-items:center;justify-content:flex-end;gap:15px;min-width:0;flex-wrap:wrap}
+.full-dashboard-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--ink);font-size:.82rem;font-weight:650;text-decoration:underline;text-underline-offset:4px;white-space:normal}
+.full-dashboard-link:focus-visible{outline:3px solid #bc7618;outline-offset:3px}
+@media(max-width:740px){.workspace-links{justify-content:flex-start;gap:6px 15px;width:100%}}

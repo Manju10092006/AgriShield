@@ -40,10 +40,18 @@ assets to run real prediction.
   credential in Vercel or enable the rainfall monitor for this release.
 - **Vercel:** import the repository root with no frontend framework preset and
   set `AGRISHIELD_PUBLIC_API_ORIGIN` to the Render HTTPS origin, without a
-  trailing slash. The static build publishes the Botanical Laboratory landing at
-  `/` and the reviewed crop examination workspace at `/dashboard/`. The older
-  dashboard and separately hosted AI services are not included. Add only
-  specific preview origins to Render as needed for preview testing.
+  trailing slash. The static build includes the Field Intelligence landing at
+  `/`, the crop examination workspace at `/dashboard/`, and the full legacy
+  workspace at `/dashboard.html`. These two workspaces use the same validated
+  public prediction origin. The build copies only allowlisted public static
+  files; the separately hosted AI services are not included. A missing or
+  invalid browser API origin disables prediction outside explicit local
+  development. Add only specific preview origins to Render for preview testing.
+  The legacy optional AI fallback and voice paths still have local endpoint
+  assumptions; do not promote the full workspace to production until these
+  paths are separately configured and verified (including voice opt-in).
+  The combined browser fixture explicitly mutes legacy voice and intercepts
+  all external requests; it does not establish hosted AI readiness.
 - **Release gate:** provision the vetted `models/crop_disease_model.h5` and its
   matching [ordered-label manifest](docs/model-artifact.md) separately. Neither
   is bundled in this repository. Verify the model and label order using the
@@ -75,3 +83,16 @@ python -m unittest discover -s tests
 ```
 
 For staging checks and incident recovery, see the [split release runbook](docs/split-release-runbook.md).
+
+### Built frontend route integration (synthetic preview)
+
+```sh
+AGRISHIELD_PUBLIC_API_ORIGIN=https://api.example.invalid node scripts/build-vercel.mjs
+node tests/public-api-origin-contract.cjs
+python -m http.server 8765 --bind 127.0.0.1 --directory dist
+# From another shell with isolated Playwright/Chromium dependencies installed:
+WIDTH=1440 NODE_PATH=/path/to/node_modules node tests/built-workspace-journey.cjs
+WIDTH=390 NODE_PATH=/path/to/node_modules node tests/built-workspace-journey.cjs
+```
+
+The fixture uses the reserved API origin, generates local synthetic photo inputs, blocks outbound traffic, and intercepts prediction and explicitly requested weather results. It exercises the actual built URLs, the direct companion-to-full dashboard link, both app configurations, route focus, rainfall comparison, and invalid-origin rejection. Set `PREVIEW_DIR` to an existing writable screenshot directory to review the landing, empty/result examination, overview, crop, weather and rainfall journey at both widths. These images represent synthetic fixtures only. No real-model or deployment verification is implied.

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const origin = window.AGRISHIELD_PUBLIC_API_ORIGIN || 'http://127.0.0.1:8000';
+  const origin = window.resolveAgriShieldApiOrigin?.() || null;
   const max = 10 * 1024 * 1024;
   const feedback = $('photo-feedback');
   const analyze = $('analyze');
@@ -83,7 +83,7 @@
     $('choose').textContent = primary ? 'Replace photo' : 'Choose photo';
     $('compare').textContent = items.compare ? 'Replace comparison' : 'Compare photo';
     $('dimensions').textContent = primary ? `${items.primary.width} × ${items.primary.height} px` : '';
-    analyze.disabled = !primary || !!activeRequest;
+    analyze.disabled = !origin || !primary || !!activeRequest;
   }
 
   function clearImage(key) {
@@ -126,7 +126,7 @@
       $(key + '-img').src = url;
       if (key === 'primary') {
         abortAnalysis();
-        readout('Photo ready', 'Check the photo in the image bench. The model will classify the whole image.');
+        readout('Photo ready', origin ? 'Check the photo in the image bench. The model will classify the whole image.' : 'Inspect the photo locally. Analysis is unavailable because the prediction API is not configured.');
       }
       showPhotos();
       feedback.textContent = key === 'primary' ? 'Primary photo loaded. Check focus and framing before analysis.' : 'Comparison loaded. Only the primary photo will be analyzed.';
@@ -213,7 +213,7 @@
     saveDate.disabled = false;
   }
   analyze.onclick = async () => {
-    if (!items.primary || activeRequest) return;
+    if (!origin || !items.primary || activeRequest) return;
     const request = new AbortController();
     activeRequest = request;
     const timer = setTimeout(() => request.abort(), 30000);
@@ -265,6 +265,7 @@
     }
   };
   async function health() {
+    if (!origin) { status.textContent = 'API NOT CONFIGURED · LOCAL PHOTO INSPECTION ONLY'; return; }
     try {
       const response = await fetch(origin + '/health', { signal: AbortSignal.timeout(5000) });
       status.textContent = response.ok ? 'API REACHABLE · MODEL NOT VERIFIED' : 'API UNAVAILABLE';

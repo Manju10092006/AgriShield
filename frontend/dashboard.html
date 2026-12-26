@@ -424,6 +424,7 @@
                   </div>
                 </div>
               </div>
+              <p class="upload-hint" id="legacyApiConfigurationStatus" role="status" hidden>Prediction API not configured. You may inspect photos locally; analysis is unavailable.</p>
               <div class="upload-actions" id="uploadActions" style="display:none;">
                 <button class="btn-primary btn-small" id="analyzeBtn" disabled data-i18n="analyze_crop">🔬 Analyze
                   Crop</button>
@@ -1112,6 +1113,8 @@
       </div>
     </div>
   </div>
+  <script src="dashboard/api-config.js"></script>
+  <script src="dashboard/api-origin.js"></script>
   <script src="translations.js"></script>
   <script src="js/translateKey.js"></script>
   <script src="js/aiErrorHandler.js"></script>

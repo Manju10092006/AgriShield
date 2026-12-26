@@ -1,0 +1,2 @@
+/* Local source checkout only. The production build writes a validated HTTPS
+   prediction origin here. No credentials belong in this public file. */

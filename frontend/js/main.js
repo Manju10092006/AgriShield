@@ -44,8 +44,8 @@
   }
 
   /* ═══════ CONFIG ═══════ */
-  const API_BASE = 'http://127.0.0.1:8000';
-  const PREDICT_URL = API_BASE + '/predict';
+  const API_BASE = window.resolveAgriShieldApiOrigin?.() || null;
+  const PREDICT_URL = API_BASE ? API_BASE + '/predict' : null;
   const AI_BASE = 'http://127.0.0.1:4000/ai';
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
@@ -844,6 +844,8 @@
     const retryBtn = doc.getElementById('retryBtn');
 
     if (!zone || !input) return;
+    const apiStatus = doc.getElementById('legacyApiConfigurationStatus');
+    if (apiStatus) apiStatus.hidden = Boolean(PREDICT_URL);
 
     // File handling
     function handleFile(file) {
@@ -866,7 +868,7 @@
         uploadInner.style.display = 'none';
         uploadPreview.style.display = 'block';
         uploadActions.style.display = 'flex';
-        analyzeBtn.disabled = false;
+        analyzeBtn.disabled = !PREDICT_URL;
         uploadError.style.display = 'none';
         uploadLoading.style.display = 'none';
       };
@@ -908,7 +910,7 @@
 
     // ── Run Prediction ──
     async function runPrediction() {
-      if (!selectedFile || isAnalyzing) return;
+      if (!PREDICT_URL || !selectedFile || isAnalyzing) return;
       const analysisFile = selectedFile;
       isAnalyzing = true;
       analyzeBtn.disabled = true;
