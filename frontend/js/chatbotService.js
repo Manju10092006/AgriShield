@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   AgriShield AI — Chatbot Service (OpenAI + Puter.js + Gemini)
+   AgriShield AI — Configured Chatbot Service
    Context-aware, multi-language chatbot with agriculture-only scope
    ═══════════════════════════════════════════════════════════════════ */
 
@@ -7,7 +7,7 @@
     'use strict';
 
     // ── Config ────────────────────────────────────────────────────────
-    const AI_BASE = 'http://127.0.0.1:4000/ai';
+    const AI_BASE = window.resolveAgriShieldAiBase?.() || null;
 
     // ── Conversation History (in-memory) ──────────────────────────────
     const conversationHistory = [];
@@ -101,7 +101,7 @@
 
     /**
      * Send a chat message and get an AI response.
-     * Uses Gemini server (primary) with Puter.js fallback.
+     * Uses the explicitly configured AI API without alternate-provider fallback.
      *
      * @param {string} userMessage - The user's message
      * @param {Object} [context] - Current detection context
@@ -115,6 +115,7 @@
     async function sendChatMessage(userMessage, context, language) {
         context = context || {};
         language = language || 'English';
+        if (!AI_BASE) return 'Optional AI service not configured. No message was sent.';
 
         // ── Gate: Non-agriculture topics ────────────────────────────
         if (isNonAgricultural(userMessage)) {
@@ -143,7 +144,7 @@
             };
 
             const res = await fetch(AI_BASE + '/chat', {
-                method: 'POST',
+                method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
@@ -165,32 +166,9 @@
 
             throw new Error('Empty response from server');
 
-        } catch (serverErr) {
-            console.warn('[ChatService] Server call failed, trying Puter.js:', serverErr.message);
+        } catch {
+            return 'The configured AI service is unavailable. No alternate provider was contacted.';
         }
-
-        // ── Fallback: Puter.js ──────────────────────────────────────
-        if (window.AgriShieldAI && typeof window.AgriShieldAI.chatWithPuter === 'function') {
-            try {
-                const langCode = window.AgriShield?.selectedLanguage || 'en';
-                const response = await window.AgriShieldAI.chatWithPuter(userMessage, context, langCode);
-
-                if (response && response.trim()) {
-                    conversationHistory.push(
-                        { role: 'user', content: userMessage },
-                        { role: 'assistant', content: response }
-                    );
-                    _trimHistory();
-                    console.log('[ChatService] ✅ Puter.js response received');
-                    return response;
-                }
-            } catch (puterErr) {
-                console.error('[ChatService] Puter.js fallback failed:', puterErr.message);
-            }
-        }
-
-        // ── Ultimate fallback ───────────────────────────────────────
-        return "I'm sorry, I'm having trouble connecting to the AI service right now. Please try again in a moment.";
     }
 
     /**

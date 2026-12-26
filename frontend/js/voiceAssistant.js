@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════
    AgriShield AI — Voice Assistant Pipeline
-   Complete pipeline: voice → speech recognition → AI → speech synthesis
+   Explicit pipeline: voice capture → review → Send → consent-gated speech
    ═══════════════════════════════════════════════════════════════════ */
 
 (function () {
@@ -17,7 +17,7 @@
 
     /**
      * Create a Voice Assistant instance
-     * Manages the full pipeline: mic → recognition → chatbot → TTS
+     * Captures a transcript; the caller must explicitly submit the reviewed text.
      *
      * @param {Object} options
      * @param {string} [options.language='en'] - Language code
@@ -52,62 +52,40 @@
         }
 
         /**
-         * Speak text using the best available TTS engine
+         * Speak through the shared, consent-gated configured service.
          */
-        function speak(text) {
-            if (!text || !text.trim()) return;
+        async function speak(text) {
+            if (!text || !text.trim() || !window.AgriShieldVoice?.isEnabled()) return false;
+            isSpeaking = true;
+            notifyState();
+            try { return await window.AgriShieldVoice.speak(text, options.language || 'en'); }
+            finally { isSpeaking = false; notifyState(); }
+        }
 
-            // Try Puter.js TTS first (higher quality)
-            if (window.AgriShieldAI && typeof window.AgriShieldAI.speakWithPuter === 'function') {
-                try {
-                    isSpeaking = true;
-                    notifyState();
-                    window.AgriShieldAI.speakWithPuter(text, options.language || 'en');
-                    // Monitor speaking state via AgriShield global
-                    const checkSpeaking = setInterval(() => {
-                        if (!window.AgriShield || !window.AgriShield.isSpeaking) {
-                            isSpeaking = false;
-                            notifyState();
-                            clearInterval(checkSpeaking);
-                        }
-                    }, 500);
-                    setTimeout(() => clearInterval(checkSpeaking), 30000); // safety
-                    return;
-                } catch (e) {
-                    console.warn('[VoiceAssistant] Puter TTS failed, using browser TTS:', e.message);
-                }
+        // The consumer must explicitly invoke this after reviewing the transcript.
+        async function sendQuestion(spokenText) {
+            const question = typeof spokenText === 'string' ? spokenText.trim() : '';
+            if (!question || isProcessing) return;
+            if (!window.resolveAgriShieldAiBase?.() || !window.ChatbotService?.sendChatMessage) {
+                if (options.onError) options.onError('Optional AI service not configured.');
+                return;
             }
-
-            // Browser TTS fallback
-            if (!window.speechSynthesis) return;
-
-            window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = getLocale();
-            utterance.rate = 0.9;
-            utterance.pitch = 1.0;
-
-            // Try to find a matching voice
-            const voices = window.speechSynthesis.getVoices();
-            const langPrefix = getLocale().split('-')[0];
-            const matchedVoice = voices.find(v => v.lang.startsWith(langPrefix)) ||
-                voices.find(v => v.lang.startsWith('en'));
-            if (matchedVoice) utterance.voice = matchedVoice;
-
-            utterance.onstart = () => {
-                isSpeaking = true;
-                notifyState();
-            };
-            utterance.onend = () => {
-                isSpeaking = false;
-                notifyState();
-            };
-            utterance.onerror = () => {
-                isSpeaking = false;
-                notifyState();
-            };
-
-            window.speechSynthesis.speak(utterance);
+            isProcessing = true;
+            notifyState();
+            try {
+                const languages = { en: 'English', hi: 'Hindi', te: 'Telugu', ta: 'Tamil',
+                    kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', gu: 'Gujarati',
+                    pa: 'Punjabi', bn: 'Bengali', or: 'Odia', ur: 'Urdu',
+                    es: 'Spanish', fr: 'French', de: 'German', ja: 'Japanese', zh: 'Chinese', ar: 'Arabic' };
+                const response = await window.ChatbotService.sendChatMessage(question,
+                    options.context || {}, languages[options.language || 'en'] || 'English');
+                chatHistory.push({ role: 'user', content: question }, { role: 'assistant', content: response });
+                if (options.onResponse) options.onResponse(response);
+                await speak(response);
+                return response;
+            } catch {
+                if (options.onError) options.onError('Configured AI service unavailable.');
+            } finally { isProcessing = false; notifyState(); }
         }
 
         /**
@@ -123,6 +101,7 @@
                 return;
             }
 
+            if (!window.confirm('Microphone recognition may use your browser’s speech provider. Capture a question, then review before sending?')) return;
             // Stop any ongoing speech
             stopSpeaking();
 
@@ -143,69 +122,12 @@
                 notifyState();
             };
 
-            recognition.onresult = async (event) => {
+            recognition.onresult = event => {
                 const spokenText = event.results[0][0].transcript;
-                console.log('[VoiceAssistant] 📝 Transcript:', spokenText);
-
-                if (options.onTranscript) {
-                    options.onTranscript(spokenText);
-                }
-
+                if (options.onTranscript) options.onTranscript(spokenText);
                 isListening = false;
-                isProcessing = true;
                 notifyState();
-
-                try {
-                    // Use the ChatbotService if available
-                    let response;
-                    if (window.ChatbotService && typeof window.ChatbotService.sendChatMessage === 'function') {
-                        const langConfig = {
-                            en: 'English', hi: 'Hindi', te: 'Telugu', ta: 'Tamil',
-                            kn: 'Kannada', ml: 'Malayalam', mr: 'Marathi', gu: 'Gujarati',
-                            pa: 'Punjabi', bn: 'Bengali', or: 'Odia', ur: 'Urdu'
-                        };
-                        response = await window.ChatbotService.sendChatMessage(
-                            spokenText,
-                            options.context || {},
-                            langConfig[options.language || 'en'] || 'English'
-                        );
-                    } else {
-                        // Direct Gemini fallback
-                        const AI_BASE = 'http://127.0.0.1:4000/ai';
-                        const res = await fetch(AI_BASE + '/chat', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                message: spokenText,
-                                context: options.context,
-                                language: 'English'
-                            })
-                        });
-                        const data = await res.json();
-                        response = data.response || "I'm sorry, I couldn't process that.";
-                    }
-
-                    chatHistory.push(
-                        { role: 'user', content: spokenText },
-                        { role: 'assistant', content: response }
-                    );
-
-                    if (options.onResponse) {
-                        options.onResponse(response);
-                    }
-
-                    // Speak the response
-                    speak(response);
-
-                } catch (error) {
-                    console.error('[VoiceAssistant] AI response failed:', error);
-                    if (options.onError) {
-                        options.onError('AI response failed. Please try again.');
-                    }
-                } finally {
-                    isProcessing = false;
-                    notifyState();
-                }
+                // No automatic submission, provider switch, or transcript logging.
             };
 
             recognition.onerror = (event) => {
@@ -243,13 +165,7 @@
          * Stop speaking
          */
         function stopSpeaking() {
-            if (window.AgriShield && window.AgriShield.currentAudio) {
-                window.AgriShield.currentAudio.pause();
-                window.AgriShield.currentAudio = null;
-            }
-            if (window.speechSynthesis) {
-                window.speechSynthesis.cancel();
-            }
+            window.AgriShieldVoice?.stop();
             isSpeaking = false;
             notifyState();
         }
@@ -293,6 +209,7 @@
 
         return {
             startListening: startListening,
+            sendQuestion: sendQuestion,
             stopListening: stopListening,
             stopSpeaking: stopSpeaking,
             stop: stop,

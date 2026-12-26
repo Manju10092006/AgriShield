@@ -9,6 +9,7 @@
     content="AgriShield AI Dashboard — Upload crop images, detect diseases with ML, get AI advisory, plant knowledge, and manage agricultural risk." />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/dashboard-premium.css" />
+  <link rel="stylesheet" href="css/field-intelligence.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -21,51 +22,51 @@
     <!-- ════════════ SIDEBAR ════════════ -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-top">
-        <a href="index.html" class="brand brand-sidebar">
-          <span class="brand-logo">A</span>
-          <span class="brand-name">AgriShield<span style="color:#A7F3D0;">AI</span></span>
+        <a href="index.html" class="brand brand-sidebar" aria-label="AgriShield home">
+          <span class="brand-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3C11 3 6 7 6 15c0 3 2 4 5 4 6 0 10-6 10-16Z"/><path d="M3 21c3-5 8-9 13-13M9 15l-1-4M13 11h4"/></svg></span>
+          <span class="brand-name">AgriShield<small>FIELD INTELLIGENCE</small></span>
         </a>
-        <button class="sidebar-expand-btn" id="sidebarExpandBtn" aria-label="Expand sidebar"
+        <button class="sidebar-expand-btn" id="sidebarExpandBtn" aria-label="Expand sidebar" aria-controls="sidebar" aria-expanded="false"
           title="Expand sidebar">☰</button>
         <button type="button" class="sidebar-toggle" id="sidebarClose" aria-label="Close navigation" aria-controls="sidebar">
           <span></span><span></span>
         </button>
       </div>
 
-      <nav class="sidebar-nav">
-        <a href="#" class="sidebar-link active" data-page="dashboard">
-          <span class="sidebar-icon">🏠</span><span class="sidebar-label">Dashboard</span>
+      <nav class="sidebar-nav" aria-label="Field Intelligence sections">
+        <a href="#" class="sidebar-link active" data-page="dashboard" aria-label="Dashboard" title="Dashboard" aria-current="page">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/></svg></span><span class="sidebar-label">Dashboard</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="crop">
-          <span class="sidebar-icon">�</span><span class="sidebar-label">Crop Detection</span>
+        <a href="#" class="sidebar-link" data-page="crop" aria-label="Crop Detection" title="Crop Detection">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/><path d="M16 8c-6 0-8 3-8 8 5 0 8-2 8-8ZM8 16l5-5"/></svg></span><span class="sidebar-label">Crop Detection</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="plant">
-          <span class="sidebar-icon">�</span><span class="sidebar-label">Plant Intelligence</span>
+        <a href="#" class="sidebar-link" data-page="plant" aria-label="Plant Intelligence" title="Plant Intelligence">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V10M12 15C7 15 4 12 4 7c5 0 8 3 8 8Zm0-5c0-4 3-7 8-7 0 5-3 8-8 8Z"/><path d="M7 21h10"/></svg></span><span class="sidebar-label">Plant Intelligence</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="treatment">
-          <span class="sidebar-icon">💊</span><span class="sidebar-label">Treatment & Advisory</span>
+        <a href="#" class="sidebar-link" data-page="treatment" aria-label="Treatment &amp; Advisory" title="Treatment &amp; Advisory">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 3v4h6V3m-7 9h8m-8 4h6"/></svg></span><span class="sidebar-label">Treatment & Advisory</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="risk">
-          <span class="sidebar-icon">⚠️</span><span class="sidebar-label">Risk Monitor</span>
+        <a href="#" class="sidebar-link" data-page="risk" aria-label="Risk Monitor" title="Risk Monitor">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 10 18H2L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg></span><span class="sidebar-label">Risk Monitor</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="weather">
-          <span class="sidebar-icon">🌧️</span><span class="sidebar-label">Weather Intelligence</span>
+        <a href="#" class="sidebar-link" data-page="weather" aria-label="Weather Intelligence" title="Weather Intelligence">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15a4 4 0 1 1 .5-8 5 5 0 0 1 9.6 1.4A3.4 3.4 0 0 1 18 15H7Zm2 3-1 3m5-3-1 3m5-3-1 3"/></svg></span><span class="sidebar-label">Weather Intelligence</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="insurance">
-          <span class="sidebar-icon">�️</span><span class="sidebar-label">Insurance Automation</span>
+        <a href="#" class="sidebar-link" data-page="insurance" aria-label="Insurance Automation" title="Insurance Automation">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 4 8 8 9 4-1 8-4 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><span class="sidebar-label">Insurance Automation</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="analytics">
-          <span class="sidebar-icon">�</span><span class="sidebar-label">Analytics</span>
+        <a href="#" class="sidebar-link" data-page="analytics" aria-label="Analytics" title="Analytics">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3v18h17M8 16v-5m5 5V7m5 9V4"/></svg></span><span class="sidebar-label">Analytics</span>
         </a>
-        <a href="#" class="sidebar-link" data-page="settings">
-          <span class="sidebar-icon">⚙️</span><span class="sidebar-label">Settings</span>
+        <a href="#" class="sidebar-link" data-page="settings" aria-label="Settings" title="Settings">
+          <span class="sidebar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></span><span class="sidebar-label">Settings</span>
         </a>
       </nav>
 
       <div class="sidebar-foot">
         <div class="sidebar-foot-card">
-          <p>June rainfall anomaly at <span class="accent">+12%</span>. Review exposure before next policy cycle.</p>
-          <button class="btn-ghost-soft btn-small">Open exposure view</button>
+          <p>Field and weather examples are illustrative. Confirm local data and the cause of symptoms before acting.</p>
+          <button class="btn-ghost-soft btn-small exposure-view-btn" aria-label="Open exposure view" title="Open exposure view"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18M5 15l4-4 4 2 5-7m0 0h-4m4 0v4"/></svg><span>Open exposure view</span></button>
         </div>
       </div>
     </aside>
@@ -78,12 +79,12 @@
             <span></span><span></span>
           </button>
           <p class="topbar-greeting" data-i18n="greeting">Welcome back, Mia 👋</p>
-          <h1 data-i18n="title_overview">Dashboard</h1>
-          <p class="topbar-subtitle" data-i18n="subtitle_overview">Optimize your farm operations and track insights.</p>
+          <h1 data-i18n="title_overview">Field Intelligence</h1>
+          <p class="topbar-subtitle" data-i18n="subtitle_overview">Crop examination, weather and rainfall tools; example records are illustrative.</p>
         </div>
         <div class="topbar-right">
           <div class="lang-select-wrap">
-            <select id="langSelect" class="tiny-select">
+            <select id="langSelect" class="tiny-select" aria-label="Language">
               <option value="en">English</option>
               <option value="hi">हिन्दी</option>
               <option value="te">తెలుగు</option>
@@ -105,16 +106,16 @@
             </select>
           </div>
           <div class="topbar-search">
-            <input type="search" placeholder="Search fields, farmers, or policies"
+            <input type="search" aria-label="Search fields, farmers, or policies" placeholder="Search fields, farmers, or policies"
               data-i18n-placeholder="search_placeholder" />
           </div>
           <button class="topbar-icon-btn" aria-label="Notifications">
-            <span class="dot-alert"></span>🔔
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4"/></svg>
           </button>
           <div class="topbar-profile">
             <div class="avatar">MF</div>
             <div class="profile-meta">
-              <span class="profile-name">Mia Farmer</span>
+              <span class="profile-name">Mia Farmer (demo)</span>
               <span class="profile-role" data-i18n="role_title">Regional Agronomist</span>
             </div>
           </div>
@@ -127,7 +128,111 @@
              ║  PAGE: DASHBOARD (Overview)                  ║
              ╚══════════════════════════════════════════════╝ -->
         <div class="page-section active" data-page="dashboard">
+          <section class="overview-mast" aria-labelledby="overviewTitle">
+            <div class="overview-lead">
+              <p class="field-kicker"><span aria-hidden="true"></span> FIELD INTELLIGENCE / WORKSPACE</p>
+              <h2 id="overviewTitle" tabindex="-1">Make decisions from<br class="overview-linebreak"> evidence, not guesses.</h2>
+              <p>Examine a crop photograph, compare local rainfall or explicitly request weather intervals. Check the evidence before making a field decision.</p>
+              <button type="button" class="overview-primary" data-overview-page="crop">Start a crop examination <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <small>Image review shows model candidates, not a confirmed diagnosis.</small>
+            </div>
+            <aside class="overview-protocol" aria-labelledby="overviewProtocolTitle">
+              <p class="overview-protocol-label">FIELD REVIEW / PROTOCOL</p>
+              <h3 id="overviewProtocolTitle">Three steps to a considered decision.</h3>
+              <ol>
+                <li><span>01</span><div><strong>Observe</strong><small>Choose a clear image or comparable local measurements.</small></div></li>
+                <li><span>02</span><div><strong>Compare</strong><small>Read model candidates or supplied values with their limits.</small></div></li>
+                <li><span>03</span><div><strong>Confirm</strong><small>Verify conditions and causes before treatment.</small></div></li>
+              </ol>
+            </aside>
+          </section>
 
+          <section class="overview-workbench" aria-label="Field tools and examination readout">
+            <div class="overview-directory">
+              <header class="overview-section-head">
+                <p class="field-kicker">FIELD TOOLS / SELECT A WORKFLOW</p>
+                <h3>Work with available evidence.</h3>
+              </header>
+              <button type="button" class="overview-tool" data-overview-page="risk">
+                <span class="overview-index">01</span><span><strong>Weather outlook</strong><small>Request configured provider intervals only when you choose.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+              <button type="button" class="overview-tool" data-overview-page="weather">
+                <span class="overview-index">02</span><span><strong>Rainfall comparison</strong><small>Compare two local measured totals; no official rainfall series connected.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+              <button type="button" class="overview-tool" data-overview-page="plant">
+                <span class="overview-index">03</span><span><strong>Plant intelligence</strong><small>Explore crop information after an examination.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+              <button type="button" class="overview-tool" data-overview-page="treatment">
+                <span class="overview-index">04</span><span><strong>Treatment and advisory</strong><small>Review optional unverified suggestions; confirm with a local specialist.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <div class="overview-record">
+              <header class="overview-section-head">
+                <p class="field-kicker">EXAMINATION / READOUT</p>
+                <h3>Review the current evidence.</h3>
+              </header>
+            <article class="card overview-readout" id="riskScoreCard">
+              <header class="card-header">
+                <div>
+                  <h2 id="riskHeading">Illustrative field risk trend</h2>
+                  <p class="card-subtitle" id="riskSubtitle">Example data only; not a measured field-risk trend.</p>
+                </div>
+                <div class="chip chip-soft" id="riskChip">Example</div>
+              </header>
+              <div class="confidence-display" id="confidenceDisplay" style="display:none;">
+                <div class="confidence-gauge-wrap">
+                  <svg viewBox="0 0 120 120" class="confidence-svg">
+                    <defs>
+                      <linearGradient id="confGrad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#1F7A5A" />
+                        <stop offset="100%" stop-color="#4FB286" />
+                      </linearGradient>
+                    </defs>
+                    <circle cx="60" cy="60" r="52" fill="none" stroke="#E5ECE9" stroke-width="8"></circle>
+                    <circle id="confArc" cx="60" cy="60" r="52" fill="none" stroke="url(#confGrad)" stroke-width="8"
+                      stroke-linecap="round" stroke-dasharray="0 326" transform="rotate(-90 60 60)"></circle>
+                  </svg>
+                  <div class="confidence-value">
+                    <span id="confPercent">0%</span>
+                    <span>Model score</span>
+                  </div>
+                </div>
+                <div class="confidence-details">
+                  <div class="conf-detail-row"><span>Model candidate</span><strong id="confDisease">—</strong></div>
+                  <div class="conf-detail-row"><span>Field risk</span><span class="risk-badge"
+                      id="confRiskBadge">—</span></div>
+                </div>
+              </div>
+              <details class="overview-risk-example" id="overviewRiskExample">
+                <summary>View the illustrative chart</summary>
+                <p>The two lines plot fictional example values. They do not represent actual weather or measured disease probability.</p>
+                <div class="chart-wrapper" id="riskChartWrap">
+                  <canvas id="riskChart" width="500" height="200" role="img" aria-label="Illustrative chart of two fictional seven-point trends; no measured field data"></canvas>
+                </div>
+                <div class="chart-legend" id="chartLegend">
+                  <span class="legend-item"><span class="legend-dot legend-risk"></span> Example disease series</span>
+                  <span class="legend-item"><span class="legend-dot legend-weather"></span> Example weather series</span>
+                </div>
+              </details>
+            </article>
+
+              <p class="overview-record-note">A result appears here after a successful examination. No current field-risk assessment or verified live measurement is inferred.</p>
+            </div>
+          </section>
+
+          <section class="overview-secondary" aria-labelledby="overviewSecondaryTitle">
+            <h3 id="overviewSecondaryTitle">Other workspace sections</h3>
+            <div class="overview-secondary-links">
+              <button type="button" data-overview-page="insurance"><span><strong>Insurance</strong><small>Policy and payout examples; verify actual records.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button type="button" data-overview-page="analytics"><span><strong>Analytics</strong><small>Planned reporting workspace.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button type="button" data-overview-page="settings"><span><strong>Settings</strong><small>Profile and language controls.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+            </div>
+          </section>
+
+          <details class="overview-samples" id="overviewSamples">
+            <summary><span><strong>Example operational records</strong><small>Illustrative only · no connected farm records</small></span><span class="overview-sample-toggle" aria-hidden="true">+</span></summary>
+            <div class="overview-sample-content">
+              <p class="overview-sample-disclosure">All values, dates, names, percentages, weather, alerts and harvest records below are fictional interface examples. They are not current farm conditions, financial records, forecasts or actual tasks.</p>
           <!-- ── Stats Row ── -->
           <div class="dash-stats-row">
             <div class="dash-stat-card">
@@ -136,7 +241,7 @@
                 <span class="dash-stat-value" id="dashTemp">24 °C</span>
                 <span class="dash-stat-label" data-i18n="temperature">Temperature</span>
               </div>
-              <span class="dash-stat-badge dash-stat-up">☁️ Cloudy</span>
+              <span class="dash-stat-badge dash-stat-up">Sample: cloudy</span>
             </div>
             <div class="dash-stat-card">
               <div class="dash-stat-icon" style="background:rgba(246,153,63,0.1);color:#F6993F;">🌾</div>
@@ -144,7 +249,7 @@
                 <span class="dash-stat-value">1,200</span>
                 <span class="dash-stat-label" data-i18n="totalAcres">Total Acres</span>
               </div>
-              <span class="dash-stat-badge dash-stat-up">+3.2%</span>
+              <span class="dash-stat-badge dash-stat-up">Example +3.2%</span>
             </div>
             <div class="dash-stat-card">
               <div class="dash-stat-icon" style="background:rgba(66,153,225,0.1);color:#4299E1;">💰</div>
@@ -152,7 +257,7 @@
                 <span class="dash-stat-value">₹50,000</span>
                 <span class="dash-stat-label" data-i18n="revenue">Revenue</span>
               </div>
-              <span class="dash-stat-badge dash-stat-up">+12%</span>
+              <span class="dash-stat-badge dash-stat-up">Example +12%</span>
             </div>
             <div class="dash-stat-card">
               <div class="dash-stat-icon" style="background:rgba(252,92,101,0.1);color:#FC5C65;">⚠️</div>
@@ -160,17 +265,17 @@
                 <span class="dash-stat-value">3</span>
                 <span class="dash-stat-label" data-i18n="activeAlerts">Active Alerts</span>
               </div>
-              <span class="dash-stat-badge dash-stat-down">High</span>
+              <span class="dash-stat-badge dash-stat-down">Example: high</span>
             </div>
           </div>
 
-          <!-- ── Production Overview + Composite Risk ── -->
-          <section class="grid grid-12 gap-lg" style="margin-top:20px;">
+
+              <section class="grid grid-12 gap-lg overview-sample-production" aria-label="Illustrative production overview">
             <article class="card col-span-5">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="productionOverview">🌾 Production Overview</h2>
-                  <p class="card-subtitle" data-i18n="productionSubtitle">Crop yield distribution across active fields.</p>
+                  <h2 >Sample production overview</h2>
+                  <p class="card-subtitle" >Illustrative crop yield distribution; not connected field records.</p>
                 </div>
               </header>
               <div class="production-gauge-wrap">
@@ -197,57 +302,17 @@
               </div>
             </article>
 
-            <article class="card col-span-7" id="riskScoreCard">
-              <header class="card-header">
-                <div>
-                  <h2 id="riskHeading">Illustrative field risk trend</h2>
-                  <p class="card-subtitle" id="riskSubtitle">Example data only; not a measured field-risk trend.</p>
-                </div>
-                <div class="chip chip-soft" id="riskChip">Example</div>
-              </header>
-              <div class="chart-wrapper" id="riskChartWrap">
-                <canvas id="riskChart" width="500" height="200"></canvas>
-              </div>
-              <div class="confidence-display" id="confidenceDisplay" style="display:none;">
-                <div class="confidence-gauge-wrap">
-                  <svg viewBox="0 0 120 120" class="confidence-svg">
-                    <defs>
-                      <linearGradient id="confGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stop-color="#1F7A5A" />
-                        <stop offset="100%" stop-color="#4FB286" />
-                      </linearGradient>
-                    </defs>
-                    <circle cx="60" cy="60" r="52" fill="none" stroke="#E5ECE9" stroke-width="8"></circle>
-                    <circle id="confArc" cx="60" cy="60" r="52" fill="none" stroke="url(#confGrad)" stroke-width="8"
-                      stroke-linecap="round" stroke-dasharray="0 326" transform="rotate(-90 60 60)"></circle>
-                  </svg>
-                  <div class="confidence-value">
-                    <span id="confPercent">0%</span>
-                    <span>Model score</span>
-                  </div>
-                </div>
-                <div class="confidence-details">
-                  <div class="conf-detail-row"><span>Model candidate</span><strong id="confDisease">—</strong></div>
-                  <div class="conf-detail-row"><span>Field risk</span><span class="risk-badge"
-                      id="confRiskBadge">—</span></div>
-                </div>
-              </div>
-              <div class="chart-legend" id="chartLegend">
-                <span class="legend-item"><span class="legend-dot legend-risk"></span> Disease probability</span>
-                <span class="legend-item"><span class="legend-dot legend-weather"></span> Weather stress</span>
-              </div>
-            </article>
-          </section>
 
+              </section>
           <!-- ── Task Management + Harvest Summary ── -->
           <section class="grid grid-12 gap-lg" style="margin-top:20px;">
             <article class="card col-span-7">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="taskManagement">📋 Task Management</h2>
-                  <p class="card-subtitle">Active field operations and upcoming tasks.</p>
+                  <h2 >Sample task list</h2>
+                  <p class="card-subtitle">Illustrative tasks and dates only. Task editing is not connected.</p>
                 </div>
-                <button class="btn-primary btn-small" data-i18n="addNewTask">+ Add New Task</button>
+                <button class="btn-primary btn-small" type="button" disabled title="Task creation is not connected in this example">+ Add New Task</button>
               </header>
               <div class="table-wrapper">
                 <table class="table">
@@ -292,8 +357,8 @@
             <article class="card col-span-5">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="harvestSummary">🥬 Harvest Summary</h2>
-                  <p class="card-subtitle">Current season vegetable production.</p>
+                  <h2 >Sample harvest summary</h2>
+                  <p class="card-subtitle">Illustrative harvest amounts; not actual production.</p>
                 </div>
               </header>
               <div class="harvest-list">
@@ -310,27 +375,46 @@
               </div>
             </article>
           </section>
+
+            </div>
+          </details>
         </div>
 
         <!-- ╔══════════════════════════════════════════════╗
              ║  PAGE: CROP DETECTION                        ║
              ╚══════════════════════════════════════════════╝ -->
         <div class="page-section" data-page="crop">
-          <section class="grid grid-12 gap-lg">
+          <header class="crop-mast">
+            <div>
+              <p class="field-kicker"><span aria-hidden="true"></span> IMAGE REVIEW / FIELD INTELLIGENCE</p>
+              <h2>Review a crop photograph.</h2>
+              <p>Use a clear leaf image and compare the model’s candidates. Verify symptoms before drawing a conclusion.</p>
+            </div>
+            <div class="field-protocol">JPG / PNG<br><span>UP TO 10 MB</span></div>
+          </header>
+          <section class="grid grid-12 gap-lg crop-bench">
             <article class="card col-span-6" id="uploadCard">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="crop_upload">🔬 Crop Imagery Upload</h2>
-                  <p class="card-subtitle">Drop leaf or drone images to detect diseases.</p>
+                  <p class="field-kicker">01 / INPUT</p>
+                  <h2 data-i18n="crop_upload">Crop Imagery Upload</h2>
+                  <p class="card-subtitle">Choose an image of the affected plant.</p>
                 </div>
               </header>
               <div class="upload-zone" id="uploadZone">
-                <input type="file" id="fileInput" accept="image/png,image/jpeg,image/jpg" />
+                <input type="file" id="fileInput" accept="image/png,image/jpeg,image/jpg" aria-label="Choose crop photograph" aria-describedby="cropFileHint" />
                 <div class="upload-inner" id="uploadInner">
-                  <div class="upload-icon">📤</div>
-                  <p class="upload-title">Drag & drop files here</p>
-                  <p class="upload-subtitle">or click to browse imagery folders</p>
-                  <p class="upload-hint">JPEG, PNG up to 10 MB</p>
+                  <div class="upload-icon" aria-hidden="true">
+                    <svg viewBox="0 0 160 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <g stroke="#65817e" stroke-width="1"><path d="M18 30V12h18m88 0h18v18M18 80v18h18m88 0h18V80"/><path d="M80 12v9m0 68v9M18 55h9m106 0h9"/></g>
+                      <circle cx="80" cy="55" r="30" stroke="#829a91" stroke-dasharray="2 4"/>
+                      <path d="M106 28C77 28 59 42 59 63c0 12 7 18 18 18 22 0 36-21 29-53Z" stroke="#dfc58a" stroke-width="1.6"/>
+                      <path d="M49 88c12-20 24-32 45-51m-27 30-1-14m14 1h15" stroke="#dfc58a" stroke-width="1.4" stroke-linecap="round"/>
+                    </svg>
+                  </div>
+                  <p class="upload-title">Choose a crop photo</p>
+                  <p class="upload-subtitle">Drop a clear leaf image here, or browse files.</p>
+                  <p class="upload-hint" id="cropFileHint">JPG / PNG · 10 MB maximum</p>
                 </div>
                 <div class="upload-preview" id="uploadPreview" style="display:none;">
                   <img id="previewImage" alt="Crop preview" />
@@ -340,6 +424,7 @@
                   </div>
                 </div>
               </div>
+              <p class="upload-hint" id="legacyApiConfigurationStatus" role="status" hidden>Prediction API not configured. You may inspect photos locally; analysis is unavailable.</p>
               <div class="upload-actions" id="uploadActions" style="display:none;">
                 <button class="btn-primary btn-small" id="analyzeBtn" disabled data-i18n="analyze_crop">🔬 Analyze
                   Crop</button>
@@ -347,7 +432,7 @@
               </div>
               <div class="upload-loading" id="uploadLoading" style="display:none;">
                 <div class="upload-spinner"></div>
-                <p>Analyzing crop disease…</p>
+                <p>Analyzing image candidates…</p>
                 <div class="upload-progress-bar">
                   <div class="upload-progress-fill" id="progressFill"></div>
                 </div>
@@ -358,7 +443,17 @@
               </div>
             </article>
 
-            <div class="col-span-6" style="display:flex;flex-direction:column;gap:16px;">
+            <div class="col-span-6 crop-readout">
+              <div class="crop-readout-intro">
+                <p class="field-kicker">02 / READOUT</p>
+                <h3>What the image can tell us</h3>
+                <p>Ranked model scores describe candidate classes. They are not calibrated probabilities, a confirmed diagnosis or measured field severity.</p>
+                <ol class="crop-method">
+                  <li><span>FRAME</span> Use a clear photo with one leaf in view.</li>
+                  <li><span>REVIEW</span> Compare the returned candidate scores.</li>
+                  <li><span>VERIFY</span> Check symptoms and seek expert identification before treatment.</li>
+                </ol>
+              </div>
               <article class="card card-health" id="plantHealthCard" style="display:none;">
                 <header class="card-header">
                   <div>
@@ -521,6 +616,8 @@
               </header>
               <div class="advisory-placeholder" id="advisoryPlaceholder">
                 <p>Request suggestions using the crop candidate, model score and selected language. These details may be sent to the configured AI advisory and fertilizer services; the photo is not sent by this request.</p>
+                <p>Requesting suggestions sends the model candidate, score and language to the configured AI service. Verify any advice independently.</p>
+                <p id="advisoryConfigStatus" role="status" hidden>Optional AI service not configured. Suggestions are unavailable; no provider request will be made.</p>
                 <button type="button" class="btn-ghost-soft btn-small" id="requestAdvisoryBtn">Request unverified AI suggestions</button>
               </div>
               <div class="advisory-loading" id="advisoryLoading" style="display:none;">
@@ -655,15 +752,37 @@
             <article class="card col-span-6" id="cropRiskForecastCard" style="display:flex;">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="sevenDayForecast">🌤️ AI Crop Risk Forecast</h2>
-                  <p class="card-subtitle" data-i18n="sevenDayForecastSub">7-day disease risk prediction based on weather data.</p>
+                  <p class="field-kicker">RISK / WEATHER INPUTS</p>
+                  <h2>Weather outlook</h2>
+                  <p class="card-subtitle">A configured provider can return forecast intervals, not a measured crop risk or disease prediction.</p>
                 </div>
-                <div class="chip chip-soft">AI</div>
               </header>
-              <div class="forecast-body" id="forecastBody">
-                <p class="forecast-loading-text">Loading forecast...</p>
+              <form id="weatherForecastForm" class="weather-forecast-form" novalidate aria-describedby="forecastScope">
+                <p id="forecastScope">An explicit request sends the chosen coordinates and your existing browser-configured API key to OpenWeather. It may use your provider quota. No key is collected here; no location or request is assumed on startup.</p>
+                <div class="weather-location-inputs">
+                  <div>
+                    <label for="forecastLatitude">Latitude (−90 to 90)</label>
+                    <input type="number" id="forecastLatitude" required min="-90" max="90" step="any" inputmode="decimal" autocomplete="off" />
+                  </div>
+                  <div>
+                    <label for="forecastLongitude">Longitude (−180 to 180)</label>
+                    <input type="number" id="forecastLongitude" required min="-180" max="180" step="any" inputmode="decimal" autocomplete="off" />
+                  </div>
+                </div>
+                <div class="weather-actions">
+                  <button type="button" class="btn-ghost-soft btn-small" id="useSavedForecastLocationBtn">Use configured location</button>
+                  <button type="submit" class="btn-primary btn-small" id="fetchWeatherForecastBtn">Request provider forecast</button>
+                  <button type="reset" class="btn-ghost-soft btn-small">Clear</button>
+                </div>
+              </form>
+              <p class="weather-forecast-status" id="forecastStatus" role="status" aria-live="polite">No forecast loaded. Choose a location and request the configured provider.</p>
+              <p class="weather-forecast-note">The <a href="https://openweathermap.org/api/forecast5" target="_blank" rel="noopener noreferrer">provider's 5-day / 3-hour endpoint</a> returns available intervals. Any condition flags below are illustrative thresholds, not validated crop-specific risk scores. Missing rainfall is shown as not reported.</p>
+              <div class="forecast-body" id="forecastBody" role="region" aria-label="Returned provider forecast intervals"></div>
+              <div class="weather-ai-actions">
+                <button type="button" class="btn-ghost-soft btn-small" id="requestForecastSummaryBtn" hidden>Request unverified AI weather summary</button>
+                <p>Optional summary sends forecast readings, not the coordinates, API key or crop information, to the external AI service. It may require provider sign-in. No AI request is made automatically.</p>
               </div>
-              <div class="forecast-explanation" id="forecastExplanation" style="display:none;"></div>
+              <div class="forecast-explanation" id="forecastExplanation" role="status" aria-live="polite" style="display:none;"></div>
             </article>
             <article class="card col-span-6">
               <header class="card-header">
@@ -728,38 +847,60 @@
             <article class="card col-span-6" id="rainfallIntelCard" style="display:flex;">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="rainfallIntelligence">🌧️ Rainfall Intelligence</h2>
-                  <p class="card-subtitle" data-i18n="weatherSubtitle">Anomaly detection and AI advisory.</p>
+                  <p class="field-kicker">WEATHER / LOCAL COMPARISON</p>
+                  <h2>Rainfall comparison</h2>
+                  <p class="card-subtitle">Calculate the relative departure of two values you supply. No official measurements or forecast are connected here.</p>
                 </div>
               </header>
-              <div class="rainfall-intel-body">
-                <div class="rainfall-stats-row">
-                  <div class="rainfall-stat"><span class="rainfall-stat-label">Anomaly</span><span
-                      class="rainfall-anomaly-value" id="rainfallAnomaly">—</span></div>
-                  <div class="rainfall-stat"><span class="rainfall-stat-label">Status</span><span
-                      class="rainfall-anomaly-msg" id="rainfallAnomalyMsg">Calculating...</span></div>
+              <form id="rainfallComparisonForm" class="rainfall-comparison-form" novalidate aria-describedby="rainfallComparisonScope">
+                <p id="rainfallComparisonScope">Use rainfall totals in millimetres for the same location and comparable time period. The reference value must be greater than zero. Nothing is sent or stored.</p>
+                <div class="rainfall-inputs">
+                  <div>
+                    <label for="rainfallObserved">Observed rainfall (mm)</label>
+                    <input type="number" id="rainfallObserved" required min="0" max="1000000" step="any" inputmode="decimal" autocomplete="off" />
+                  </div>
+                  <div>
+                    <label for="rainfallBaseline">Reference rainfall (mm)</label>
+                    <input type="number" id="rainfallBaseline" required min="0" max="1000000" step="any" inputmode="decimal" autocomplete="off" />
+                  </div>
                 </div>
-                <div class="rainfall-advisory" id="rainfallAdvisory" style="display:none;"></div>
-              </div>
+                <div class="rainfall-form-actions">
+                  <button class="btn-primary btn-small" type="submit">Compare values</button>
+                  <button class="btn-ghost-soft btn-small" type="reset">Clear</button>
+                </div>
+                <div class="rainfall-result" role="status" aria-live="polite" aria-atomic="true">
+                  <p class="field-kicker">RELATIVE DEPARTURE / USER INPUT</p>
+                  <span class="rainfall-anomaly-value" id="rainfallAnomaly">—</span>
+                  <p class="rainfall-anomaly-msg" id="rainfallAnomalyMsg">Not assessed. Enter comparable measured values.</p>
+                </div>
+              </form>
+              <p class="rainfall-advisory" id="rainfallAdvisory">Your inputs are not independently verified. This arithmetic comparison is not a weather forecast, a measured crop risk, an official climatological anomaly or an AI advisory.</p>
             </article>
-            <article class="card col-span-6">
+            <article class="card col-span-6" id="rainSeriesCard">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="rainfallTrend">📊 Rainfall Trend — June</h2>
-                  <p class="card-subtitle">Daily rainfall vs. long-term average across key zones.</p>
+                  <p class="field-kicker">WEATHER / DATA AVAILABILITY</p>
+                  <h2>Daily rainfall series</h2>
+                  <p class="card-subtitle">Verified daily values and a documented reference are needed before a chart can be drawn.</p>
                 </div>
-                <select class="tiny-select" id="rainSelect">
+                <select class="tiny-select" id="rainSelect" aria-label="Rainfall view (no data connected)" aria-describedby="rainSeriesStatus">
                   <option>All regions</option>
-                  <option>Delta North</option>
-                  <option>Valley East</option>
-                  <option>Highland West</option>
+                  <option>Delta North (example)</option>
+                  <option>Valley East (example)</option>
+                  <option>Highland West (example)</option>
                 </select>
               </header>
-              <div class="chart-wrapper"><canvas id="rainChart" width="500" height="220"></canvas></div>
-              <div class="chart-footer">
-                <span class="legend-item"><span class="legend-dot legend-actual"></span> Actual rainfall</span>
-                <span class="legend-item"><span class="legend-dot legend-baseline"></span> Historical baseline</span>
+              <div class="rain-series-empty">
+                <svg viewBox="0 0 120 80" fill="none" aria-hidden="true" focusable="false">
+                  <path d="M14 9v56h93" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M23 26h78M23 43h78" stroke="currentColor" stroke-width="1" stroke-dasharray="3 5"/>
+                  <circle cx="66" cy="39" r="15" fill="#f2f4f0" stroke="currentColor" stroke-width="1.5"/>
+                  <path d="M59 39h14" stroke="currentColor" stroke-width="1.5"/>
+                </svg>
+                <h3>Daily records unavailable</h3>
+                <p id="rainSeriesStatus" role="status" aria-live="polite">No verified daily rainfall series is connected for this view. Selecting a region does not change the manual comparison.</p>
               </div>
+              <canvas id="rainChart" width="500" height="220" hidden aria-hidden="true"></canvas>
             </article>
           </section>
         </div>
@@ -953,13 +1094,15 @@
       <div class="chat-panel">
         <header class="chat-header">
           <p class="chat-title" data-i18n="chatbot_assistant">AgriShield Assistant</p>
-          <button type="button" id="voiceToggle" class="chat-voice-toggle" aria-label="Toggle voice">🔊</button>
+          <button type="button" id="voiceToggle" class="chat-voice-toggle" aria-label="Enable voice output" aria-pressed="false">🔇</button>
           <p class="chat-subtitle" id="chatContext" data-i18n="chat_context">Ask about fields, farmers, and policies.
           </p>
         </header>
+        <p class="chat-subtitle" id="voiceConfigStatus" role="status" hidden>Optional AI service not configured; remote chat and voice output are unavailable.</p>
+        <p class="chat-subtitle" id="chatSendDisclosure">Send submits your question and unconfirmed crop candidate to the configured AI service. Avoid private details.</p>
         <div class="chat-body" id="chatBody">
           <div class="chat-message chat-message-ai">
-            <p>Hi Mia, ready to help! Upload a crop image first, then ask me anything about the detected disease.</p>
+            <p>Upload a crop image to ask about the model’s unconfirmed candidates. AI replies are suggestions, not diagnoses.</p>
           </div>
         </div>
         <form class="chat-input-row" id="chatForm">
@@ -974,7 +1117,8 @@
       </div>
     </div>
   </div>
-  <script src="https://js.puter.com/v2/"></script>
+  <script src="dashboard/api-config.js"></script>
+  <script src="dashboard/api-origin.js"></script>
   <script src="translations.js"></script>
   <script src="js/translateKey.js"></script>
   <script src="js/aiErrorHandler.js"></script>
