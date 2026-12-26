@@ -65,11 +65,18 @@ def predict_image(image_path: Optional[Path] = None, image_bytes: Optional[bytes
     raise InvalidCropImage("Provide exactly one crop image.")
   try:
     source = io.BytesIO(image_bytes) if image_bytes is not None else image_path
-    with Image.open(source) as img:
+    # Select only the supported decoders before opening untrusted input.
+    with Image.open(source, formats=("JPEG", "PNG")) as img:
       if img.format not in {"JPEG", "PNG"} or img.width * img.height > 20_000_000:
         raise InvalidCropImage("Expected a JPG or PNG image of at most 20 megapixels.")
+      if getattr(img, "n_frames", 1) != 1:
+        raise InvalidCropImage("Expected one still crop photograph.")
       arr = _preprocess_image(img)
-  except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+  except InvalidCropImage:
+    raise
+  except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+    # Pillow also raises ValueError for bounded PNG metadata decompression;
+    # these are malformed/unacceptable uploads, not internal model failures.
     raise InvalidCropImage("Could not decode the crop image.") from exc
 
   model, class_names = get_model_and_classes()
