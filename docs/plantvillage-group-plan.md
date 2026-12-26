@@ -26,3 +26,7 @@ A verified plan is **not** a release gate for actual weights or evidence of fiel
 ## Pinned-source check (2026-12-24)
 
 The three downloaded public metadata digests matched the source audit. The command above (seed 81, validation 20%, two groups per class per fold) exited 2 and emitted no manifest: eight of the 38 listed classes have **zero resolved groups** in both source folds. They are the four maize classes, grape healthy, squash powdery mildew, tomato target spot, and tomato mosaic virus. No resolved group crossed labels or source folds. This blocks an all-class grouped benchmark, even at a minimum of one group per fold. Do not lower the requirement, invent group IDs, or quietly exclude classes while claiming full coverage. Obtain independently verified lineage or define and disclose a separate narrower research scope before freezing a plan. No image bytes were obtained and no model was trained or evaluated.
+
+## Training inventory preflight
+
+A successful grouped plan is necessary but not sufficient. See the [separate training inventory and provenance preflight](training-data-preflight.md) for exact archive/path digest coverage, bound clearance and lineage records, and remaining trainer integration gates. This does not retrofit provenance into legacy checkpoints or authorize actual training or distribution.
