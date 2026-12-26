@@ -852,14 +852,29 @@
           throw new Error(errData.detail || 'Server error: ' + res.status);
         }
 
-        const data = await res.json();
+        const invalidResult = () => new Error('Model result unavailable: invalid classification response.');
+        let data;
+        try { data = await res.json(); }
+        catch { throw invalidResult(); }
         const validScore = score => typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 1;
-        const validClass = label => typeof label === 'string' && label.trim().length > 0 && label.length <= 200;
-        if (!data || !validClass(data.predicted_class) || !validScore(data.confidence) ||
-            !Array.isArray(data.top_3_predictions) || data.top_3_predictions.length > 3 ||
-            data.top_3_predictions.some(item => !item || !validClass(item.class) || !validScore(item.confidence))) {
-          throw new Error('Model result unavailable: invalid classification response.');
+        const labelName = label => label.replace(/[_\s]+/g, ' ').trim();
+        const validClass = label => typeof label === 'string' && label.length <= 200 && Boolean(labelName(label));
+        const ranked = data?.top_3_predictions;
+        if (!validClass(data?.predicted_class) || !validScore(data.confidence) ||
+            !Array.isArray(ranked) || ranked.length < 1 || ranked.length > 3) throw invalidResult();
+        const names = new Set();
+        let mass = 0;
+        for (const [index, item] of ranked.entries()) {
+          if (!validClass(item?.class) || !validScore(item.confidence)) throw invalidResult();
+          const label = labelName(item.class);
+          if (names.has(label) || (index && item.confidence > ranked[index - 1].confidence)) throw invalidResult();
+          names.add(label);
+          mass += item.confidence;
         }
+        // A ranked response must agree with the leading class and score.
+        // Match the backend's full-distribution tolerance for partial score mass.
+        if (mass > 1.00011 + 1e-12 || ranked[0].class !== data.predicted_class ||
+            ranked[0].confidence !== data.confidence) throw invalidResult();
         lastPrediction = data;
 
         // A low score is inconclusive. Never substitute a generated label or
