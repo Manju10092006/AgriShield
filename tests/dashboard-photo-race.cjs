@@ -17,7 +17,7 @@ function setup() {
   const next = () => new Promise(setImmediate);
   vm.runInNewContext(source,{
     document:{getElementById:get,createElement:element,createTextNode:x=>x},
-    window:{addEventListener(){}}, localStorage:{getItem(){return null}},
+    window:{addEventListener(){},resolveAgriShieldApiOrigin:()=> 'http://127.0.0.1:8000'}, localStorage:{getItem(){return null}},
     URL:{createObjectURL:file=>'blob:'+file.name,revokeObjectURL:url=>revoked.push(url)},
     Image:class {naturalWidth=32;naturalHeight=32; decode(){const p=deferred(); previews.push(p);return p.promise}},
     AbortSignal,AbortController,setTimeout,clearTimeout,
