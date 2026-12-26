@@ -23,11 +23,34 @@ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     return route.abort();
   });
   page.on('dialog',async d=>{assert.equal(d.type(),'confirm');assert.match(d.message(),/external AI Vision service/);dialogs++;allow?await d.accept():await d.dismiss()});
-  if(width<769) await page.addInitScript(()=>localStorage.setItem('active_page','crop'));
   await page.goto(origin+'/dashboard.html',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!window.AgriShieldAI);
   const cropLink=page.locator('.sidebar-link[data-page="crop"]');
-  if(width>=769) await cropLink.click();
+  const toggle=page.locator('#sidebarToggle'),close=page.locator('#sidebarClose'),sidebar=page.locator('#sidebar');
+  assert.equal(await page.locator('.sidebar-link.active').getAttribute('data-page'),'dashboard');
+  if(width<=1024){
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await sidebar.evaluate(e=>e.inert),true);
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    assert.equal(await close.evaluate(e=>e===document.activeElement),true);
+    await page.keyboard.press('Escape');
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await toggle.evaluate(e=>e===document.activeElement),true);
+    await toggle.click();
+    await close.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await toggle.click();
+    await cropLink.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await sidebar.evaluate(e=>e.inert),true);
+    assert.equal(await toggle.evaluate(e=>e===document.activeElement),true);
+  } else {
+    assert.equal(await sidebar.evaluate(e=>e.inert),false);
+    assert.equal(await toggle.isVisible(),false);
+    await cropLink.click();
+  }
   await page.locator('#uploadCard').waitFor({state:'visible'});
   await page.evaluate(()=>{
     window.fixture={vision:0,advisory:0,reply:{source:'vision_puter',crop:'Fixture tomato',disease:'Fixture disease',confidence:.7},release:null,lastImage:null};

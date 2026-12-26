@@ -27,7 +27,7 @@
         </a>
         <button class="sidebar-expand-btn" id="sidebarExpandBtn" aria-label="Expand sidebar"
           title="Expand sidebar">☰</button>
-        <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+        <button type="button" class="sidebar-toggle" id="sidebarClose" aria-label="Close navigation" aria-controls="sidebar">
           <span></span><span></span>
         </button>
       </div>
@@ -74,6 +74,9 @@
     <div class="main">
       <header class="topbar">
         <div class="topbar-left">
+          <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+            <span></span><span></span>
+          </button>
           <p class="topbar-greeting" data-i18n="greeting">Welcome back, Mia 👋</p>
           <h1 data-i18n="title_overview">Dashboard</h1>
           <p class="topbar-subtitle" data-i18n="subtitle_overview">Optimize your farm operations and track insights.</p>

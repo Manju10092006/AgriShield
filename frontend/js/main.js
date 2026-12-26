@@ -428,7 +428,8 @@
     if (!appShell || !sidebar) return;
 
     // Restore expand state from localStorage
-    const savedExpanded = localStorage.getItem('sidebar_expanded');
+    let savedExpanded;
+    try { savedExpanded = localStorage.getItem('sidebar_expanded'); } catch { }
     if (savedExpanded === 'true') {
       appShell.classList.add('sidebar-expanded');
     }
@@ -448,17 +449,37 @@
       }
     }
 
-    // Mobile toggle
-    if (toggleBtn) {
-      toggleBtn.addEventListener('click', () => {
-        sidebar.classList.toggle('is-open');
-      });
+    // Mobile drawer: external opener remains reachable with the sidebar closed.
+    const closeBtn = doc.getElementById('sidebarClose');
+    const mobile = window.matchMedia('(max-width: 1024px)');
+    function setDrawer(open, restoreFocus = false) {
+      const expanded = mobile.matches && open;
+      if (restoreFocus && mobile.matches && toggleBtn) toggleBtn.focus();
+      sidebar.classList.toggle('is-open', expanded);
+      sidebar.inert = mobile.matches && !expanded;
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', String(expanded));
+        toggleBtn.setAttribute('aria-label', expanded ? 'Close navigation' : 'Open navigation');
+      }
+      if (expanded && closeBtn) closeBtn.focus();
     }
+    if (toggleBtn) toggleBtn.addEventListener('click', () => {
+      const open = !sidebar.classList.contains('is-open');
+      setDrawer(open, !open);
+    });
+    if (closeBtn) closeBtn.addEventListener('click', () => setDrawer(false, true));
+    mobile.addEventListener('change', () => setDrawer(false, mobile.matches && sidebar.contains(doc.activeElement)));
+    setDrawer(false);
 
-    // Close sidebar on outside click (mobile)
+    doc.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && sidebar.classList.contains('is-open')) {
+        e.preventDefault();
+        setDrawer(false, true);
+      }
+    });
     doc.addEventListener('click', (e) => {
-      if (sidebar.classList.contains('is-open') && !sidebar.contains(e.target) && e.target !== toggleBtn) {
-        sidebar.classList.remove('is-open');
+      if (sidebar.classList.contains('is-open') && !sidebar.contains(e.target) && !toggleBtn?.contains(e.target)) {
+        setDrawer(false, sidebar.contains(doc.activeElement));
       }
     });
 
@@ -495,7 +516,7 @@
       // Save active page
       try { localStorage.setItem('active_page', page); } catch { }
       // Close mobile sidebar
-      sidebar.classList.remove('is-open');
+      setDrawer(false, sidebar.classList.contains('is-open'));
       // Scroll to top
       const content = qs('.content');
       if (content) content.scrollTop = 0;
@@ -510,7 +531,8 @@
     });
 
     // Restore last active page
-    const savedPage = localStorage.getItem('active_page');
+    let savedPage;
+    try { savedPage = localStorage.getItem('active_page'); } catch { }
     if (savedPage && doc.querySelector('.page-section[data-page="' + savedPage + '"]')) {
       navigateTo(savedPage);
     }
@@ -764,13 +786,6 @@
   function initDashboard() {
     const shell = qs('.app-shell');
     if (!shell) return;
-
-    // Sidebar toggle (mobile)
-    const sidebar = qs('.sidebar');
-    const toggle = doc.getElementById('sidebarToggle');
-    if (sidebar && toggle) {
-      toggle.addEventListener('click', () => sidebar.classList.toggle('is-open'));
-    }
 
     initUploadZone();
     initRiskChart();
