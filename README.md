@@ -81,6 +81,13 @@ including fields and framing, even if there is no declared length. The request
 is temporarily spooled outside the application tree; the bounded spool is closed
 on success, rejection, or disconnect. Other routes are unaffected.
 
+Both prediction routes additionally select only the JPEG/PNG decoders, limit
+decoded dimensions to 20 megapixels and require one still image (animated PNG
+is rejected rather than silently classifying the first frame). Malformed image
+metadata, including data that exceeds Pillow's PNG decompression guard, returns
+a generic HTTP 400 before any model access for that request. This is a decode boundary, not
+a guarantee against all resource-exhaustion or parser vulnerabilities.
+
 This is a per-request application limit, not a traffic or concurrency limit.
 Configure the serving edge to enforce request-size, timeout and aggregate
 resource limits separately, and provision temporary disk for concurrent uploads.
