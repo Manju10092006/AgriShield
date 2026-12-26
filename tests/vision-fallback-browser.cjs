@@ -73,8 +73,14 @@ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   await page.evaluate(()=>window.fixture.reply={source:'failed'});
   await upload('failed.png');await low('second opinion was unavailable',2);
   score=.4;await upload('high.png');await analyze.click();
-  await page.waitForFunction(()=>document.querySelector('#confidenceDisplay').style.display==='flex'&&window.fixture.advisory===1&&!document.querySelector('#analyzeBtn').disabled);
-  assert.equal(dialogs,3);assert.equal(await page.evaluate(()=>window.fixture.vision),2);assert.match(await page.locator('#chatContext').textContent(),/Tomato Late blight \(40%\)/);
+  await page.waitForFunction(()=>document.querySelector('#confidenceDisplay').style.display==='flex'&&!document.querySelector('#analyzeBtn').disabled);
+  assert.equal(dialogs,3);assert.equal(await page.evaluate(()=>window.fixture.vision),2);assert.match(await page.locator('#chatContext').textContent(),/Tomato Late blight \(40\.0% score, unconfirmed\)/);
+  assert.equal(await page.evaluate(()=>window.fixture.advisory),0);
+  // Structured advice is now explicit and remains stale-safe after another scan.
+  await page.evaluate(()=>window.navigateTo('treatment'));
+  await page.locator('#requestAdvisoryBtn').click();
+  await page.waitForFunction(()=>window.fixture.advisory===1);
+  await page.evaluate(()=>window.navigateTo('crop'));
   score=.39996;allow=false;await upload('next.png');await low(null,2);
   await page.evaluate(()=>window.fixture.release());await page.waitForTimeout(400);
   assert.equal(await page.locator('#advisoryContent').textContent(),'');

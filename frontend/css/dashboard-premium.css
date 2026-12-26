@@ -1275,3 +1275,64 @@
     font-size: 18px;
   }
 }
+
+/* Keep mobile navigation and header controls within the viewport instead of
+   allowing intrinsic search/profile widths to expand the entire app grid. */
+@media (max-width: 1024px) {
+  .dashboard-body .app-shell,
+  .dashboard-body .app-shell.sidebar-expanded {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .dashboard-body .main,
+  .dashboard-body .content,
+  .dashboard-body .page-section,
+  .dashboard-body .grid > * {
+    min-width: 0;
+  }
+
+  .dashboard-body .topbar {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .dashboard-body .topbar-left,
+  .dashboard-body .topbar-right {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .dashboard-body .topbar-right {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .dashboard-body .topbar-search {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+
+  .dashboard-body .topbar-search input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .dashboard-body .lang-select-wrap .tiny-select {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .dashboard-body .topbar-left,
+  .dashboard-body .topbar-right {
+    flex: 1 1 100%;
+  }
+
+  .dashboard-body .topbar-search {
+    flex-basis: 100%;
+  }
+
+  .dashboard-body .grid-12 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
