@@ -14,6 +14,7 @@ from .inference_errors import InvalidCropImage, PredictionUnavailable
 from .insurance import config as insurance_config
 from .insurance import rainfall_monitor
 from .upload_boundary import CropUploadBoundary
+from .simulation_log import SimulationLogUnavailable, read_json_records
 from .utils import setup_logging
 
 
@@ -158,19 +159,19 @@ async def predict_endpoint(file: UploadFile = File(...)) -> JSONResponse:
     ) from exc
 
 
-def _read_json_log(path: Path) -> List[Dict[str, Any]]:
-  if not path.exists():
-    return []
-  import json
+def _simulation_unavailable() -> HTTPException:
+  return HTTPException(
+    status_code=503, detail="Simulation records unavailable. Operator review required.",
+    headers={"Cache-Control": "no-store"},
+  )
 
+
+def _read_json_log(path: Path) -> List[Dict[str, Any]]:
   try:
-    with path.open("r", encoding="utf-8") as f:
-      data = json.load(f)
-      if isinstance(data, list):
-        return data
-      return []
-  except json.JSONDecodeError:
-    return []
+    return read_json_records(path)
+  except SimulationLogUnavailable as exc:
+    logger.warning("simulation_log outcome=unavailable route=read")
+    raise _simulation_unavailable() from exc
 
 
 @admin.get("/droughts")
@@ -188,6 +189,9 @@ async def get_payouts() -> Dict[str, Any]:
 @admin.get("/risk/{district}")
 async def get_risk_for_district(district: str) -> Dict[str, Any]:
   droughts = _read_json_log(insurance_config.DROUGHT_ALERTS_LOG_PATH)
+  if any(not isinstance(d.get("district"), str) or type(d.get("year")) is not int for d in droughts):
+    logger.warning("simulation_log outcome=unavailable route=risk")
+    raise _simulation_unavailable()
   filtered = [
     d for d in droughts if d.get("district", "").lower() == district.lower()
   ]
@@ -205,8 +209,11 @@ async def run_rainfall_monitor() -> Dict[str, Any]:
   try:
     result = rainfall_monitor.run_monitor()
     return result
+  except SimulationLogUnavailable as exc:
+    logger.warning("simulation_log outcome=unavailable route=monitor")
+    raise _simulation_unavailable() from exc
   except Exception as exc:  # noqa: BLE001
-    logger.exception("Rainfall monitor failed: %s", exc)
+    logger.error("simulation_monitor outcome=internal_error")
     raise HTTPException(
       status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
       detail="Rainfall monitor execution failed.",
