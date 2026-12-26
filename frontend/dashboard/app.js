@@ -169,22 +169,28 @@
   };
 
   const score = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
-  const name = value => value.replace(/_+/g, ' ').trim();
+  const name = value => value.replace(/[_\s]+/g, ' ').trim();
+  const validName = value => typeof value === 'string' && value.length <= 200 && Boolean(name(value));
   function rankedResult(data) {
-    if (typeof data?.predicted_class !== 'string' || !name(data.predicted_class) || !score(data.confidence)) return null;
+    if (!validName(data?.predicted_class) || !score(data.confidence)) return null;
     const supplied = data.top_3_predictions;
     if (!Object.hasOwn(data, 'top_3_predictions')) {
       return [{ class: data.predicted_class, confidence: data.confidence }];
     }
     if (!Array.isArray(supplied) || supplied.length < 1 || supplied.length > 3) return null;
     const names = new Set();
+    let mass = 0;
     for (const [index, item] of supplied.entries()) {
-      if (typeof item?.class !== 'string' || !name(item.class) || !score(item.confidence)) return null;
+      if (!validName(item?.class) || !score(item.confidence)) return null;
       const label = name(item.class);
       if (names.has(label) || (index && item.confidence > supplied[index - 1].confidence)) return null;
       names.add(label);
+      mass += item.confidence;
     }
-    if (supplied[0].class !== data.predicted_class || supplied[0].confidence !== data.confidence) return null;
+    // Partial ranked mass cannot exceed the backend full-distribution tolerance
+    // (np.isclose(sum, 1, atol=1e-4), default rtol 1e-5).
+    if (mass > 1.00011 + 1e-12 || supplied[0].class !== data.predicted_class ||
+        supplied[0].confidence !== data.confidence) return null;
     return supplied;
   }
 

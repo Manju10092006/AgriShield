@@ -1087,11 +1087,11 @@
 
     <!-- ════════════ AI CHAT WIDGET ════════════ -->
     <div class="chat-widget" id="chatWidget">
-      <button class="chat-toggle" id="chatToggle" aria-label="AI chat">
+      <button type="button" class="chat-toggle" id="chatToggle" aria-label="AI chat" aria-controls="chatPanel" aria-expanded="false">
         <span class="chat-toggle-dot"></span>
         <span class="chat-toggle-icon">💬</span>
       </button>
-      <div class="chat-panel">
+      <div class="chat-panel" id="chatPanel" role="region" aria-label="AI chat" hidden inert>
         <header class="chat-header">
           <p class="chat-title" data-i18n="chatbot_assistant">AgriShield Assistant</p>
           <button type="button" id="voiceToggle" class="chat-voice-toggle" aria-label="Enable voice output" aria-pressed="false">🔇</button>
@@ -1100,7 +1100,7 @@
         </header>
         <p class="chat-subtitle" id="voiceConfigStatus" role="status" hidden>Optional AI service not configured; remote chat and voice output are unavailable.</p>
         <p class="chat-subtitle" id="chatSendDisclosure">Send submits your question and unconfirmed crop candidate to the configured AI service. Avoid private details.</p>
-        <div class="chat-body" id="chatBody">
+        <div class="chat-body" id="chatBody" role="log" aria-label="Chat messages" aria-live="polite" aria-relevant="additions text">
           <div class="chat-message chat-message-ai">
             <p>Upload a crop image to ask about the model’s unconfirmed candidates. AI replies are suggestions, not diagnoses.</p>
           </div>
@@ -1110,7 +1110,7 @@
             title="Speak your question">
             🎤
           </button>
-          <input type="text" id="chatInput" placeholder="Ask about a field or trigger…"
+          <input type="text" id="chatInput" aria-label="Chat question" aria-describedby="chatSendDisclosure" placeholder="Ask about a field or trigger…"
             data-i18n-placeholder="chat_placeholder" autocomplete="off" />
           <button class="btn-primary btn-small" type="submit">Send</button>
         </form>

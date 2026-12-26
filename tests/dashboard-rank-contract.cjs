@@ -21,7 +21,7 @@ async function examine(payload) {
   };
   vm.runInNewContext(source, {
     document: { getElementById: get, createElement: element, createTextNode: value => value },
-    window: { addEventListener() {} }, localStorage: { getItem() { return null; } },
+    window: { addEventListener() {}, resolveAgriShieldApiOrigin: () => 'http://127.0.0.1:8000' }, localStorage: { getItem() { return null; } },
     URL: { createObjectURL() { return 'blob:fixture'; }, revokeObjectURL() {} },
     Image: class { naturalWidth = 1; naturalHeight = 1; async decode() {} },
     AbortSignal, AbortController, setTimeout, clearTimeout,
@@ -50,7 +50,11 @@ test('contradictory or malformed rank details are unavailable and leave photo se
     [good.top_3_predictions[0], { class: 'Fixture_A', confidence: 0.1 }],
     [{ class: 'Fixture_A', confidence: 0.7 }],
     [good.top_3_predictions[0], { class: 'Fixture_B', confidence: 0.9 }],
-    [good.top_3_predictions[0], { class: 'Fixture_B', confidence: -1 }]
+    [good.top_3_predictions[0], { class: 'Fixture_B', confidence: -1 }],
+    [good.top_3_predictions[0], { class: 'Fixture A', confidence: 0.1 }],
+    [good.top_3_predictions[0], { class: 'Fixture_B', confidence: 0.4 }],
+    [good.top_3_predictions[0], { class: 'Fixture_B', confidence: 0.05 }, { class: 'Fixture_C', confidence: 0.1 }],
+    [good.top_3_predictions[0], { class: '_   _', confidence: 0.1 }]
   ]) {
     assert.deepEqual(await examine({ ...good, top_3_predictions: list }),
       ['Result unavailable', true, true, false]);
@@ -59,6 +63,9 @@ test('contradictory or malformed rank details are unavailable and leave photo se
 
 test('valid ranks and the existing legacy single-result path remain usable', async () => {
   assert.deepEqual(await examine(good), ['Fixture A', false, false, false]);
+  assert.deepEqual(await examine({ ...good, top_3_predictions: [
+    good.top_3_predictions[0], { class: 'Fixture_B', confidence: 0.20005 }
+  ] }), ['Fixture A', false, false, false]);
   assert.deepEqual(await examine({ predicted_class: 'Fixture_A', confidence: 0.8 }),
     ['Fixture A', false, false, false]);
   const tied = {
