@@ -4,9 +4,11 @@ from typing import Dict, List, Tuple
 import pandas as pd
 
 from ..utils import append_json_record, setup_logging
+from ..simulation_log import read_json_records, simulation_log_guard
 from .config import (
   DROUGHT_ALERTS_LOG_PATH,
   DROUGHT_THRESHOLD,
+  PAYOUTS_LOG_PATH,
   RAINFALL_DATA_PATH,
   RISK_TRIGGER_THRESHOLD,
 )
@@ -134,7 +136,20 @@ def compute_district_risks(df: pd.DataFrame) -> List[DistrictRisk]:
   return risks
 
 
+def _check_simulation_logs() -> None:
+  read_json_records(DROUGHT_ALERTS_LOG_PATH)
+  read_json_records(PAYOUTS_LOG_PATH)
+
+
 def evaluate_and_trigger(risks: List[DistrictRisk]) -> Dict[str, List[dict]]:
+  # Verify both existing logs before any writes in this process. This is
+  # not a cross-file transaction; a failure between writes may be partial.
+  with simulation_log_guard():
+    _check_simulation_logs()
+    return _evaluate_and_trigger(risks)
+
+
+def _evaluate_and_trigger(risks: List[DistrictRisk]) -> Dict[str, List[dict]]:
   drought_records: List[dict] = []
   payout_records: List[dict] = []
 
@@ -173,6 +188,10 @@ def evaluate_and_trigger(risks: List[DistrictRisk]) -> Dict[str, List[dict]]:
 
 
 def run_monitor() -> Dict[str, List[dict]]:
+  # Fail before reading rainfall data or evaluating any simulated records
+  # when either existing log is unavailable; evaluate_and_trigger rechecks.
+  with simulation_log_guard():
+    _check_simulation_logs()
   df = load_rainfall_data()
   logger.info("Loaded rainfall data with %d records.", len(df))
   risks = compute_district_risks(df)
