@@ -79,8 +79,8 @@
             <span></span><span></span>
           </button>
           <p class="topbar-greeting" data-i18n="greeting">Welcome back, Mia 👋</p>
-          <h1 data-i18n="title_overview">Dashboard</h1>
-          <p class="topbar-subtitle" data-i18n="subtitle_overview">Optimize your farm operations and track insights.</p>
+          <h1 data-i18n="title_overview">Field Intelligence</h1>
+          <p class="topbar-subtitle" data-i18n="subtitle_overview">Crop examination, weather and rainfall tools; example records are illustrative.</p>
         </div>
         <div class="topbar-right">
           <div class="lang-select-wrap">
@@ -128,7 +128,111 @@
              ║  PAGE: DASHBOARD (Overview)                  ║
              ╚══════════════════════════════════════════════╝ -->
         <div class="page-section active" data-page="dashboard">
+          <section class="overview-mast" aria-labelledby="overviewTitle">
+            <div class="overview-lead">
+              <p class="field-kicker"><span aria-hidden="true"></span> FIELD INTELLIGENCE / WORKSPACE</p>
+              <h2 id="overviewTitle" tabindex="-1">Make decisions from<br class="overview-linebreak"> evidence, not guesses.</h2>
+              <p>Examine a crop photograph, compare local rainfall or explicitly request weather intervals. Check the evidence before making a field decision.</p>
+              <button type="button" class="overview-primary" data-overview-page="crop">Start a crop examination <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <small>Image review shows model candidates, not a confirmed diagnosis.</small>
+            </div>
+            <aside class="overview-protocol" aria-labelledby="overviewProtocolTitle">
+              <p class="overview-protocol-label">FIELD REVIEW / PROTOCOL</p>
+              <h3 id="overviewProtocolTitle">Three steps to a considered decision.</h3>
+              <ol>
+                <li><span>01</span><div><strong>Observe</strong><small>Choose a clear image or comparable local measurements.</small></div></li>
+                <li><span>02</span><div><strong>Compare</strong><small>Read model candidates or supplied values with their limits.</small></div></li>
+                <li><span>03</span><div><strong>Confirm</strong><small>Verify conditions and causes before treatment.</small></div></li>
+              </ol>
+            </aside>
+          </section>
 
+          <section class="overview-workbench" aria-label="Field tools and examination readout">
+            <div class="overview-directory">
+              <header class="overview-section-head">
+                <p class="field-kicker">FIELD TOOLS / SELECT A WORKFLOW</p>
+                <h3>Work with available evidence.</h3>
+              </header>
+              <button type="button" class="overview-tool" data-overview-page="risk">
+                <span class="overview-index">01</span><span><strong>Weather outlook</strong><small>Request configured provider intervals only when you choose.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+              <button type="button" class="overview-tool" data-overview-page="weather">
+                <span class="overview-index">02</span><span><strong>Rainfall comparison</strong><small>Compare two local measured totals; no official rainfall series connected.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+              <button type="button" class="overview-tool" data-overview-page="plant">
+                <span class="overview-index">03</span><span><strong>Plant intelligence</strong><small>Explore crop information after an examination.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+              <button type="button" class="overview-tool" data-overview-page="treatment">
+                <span class="overview-index">04</span><span><strong>Treatment and advisory</strong><small>Review optional unverified suggestions; confirm with a local specialist.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+              </button>
+            </div>
+            <div class="overview-record">
+              <header class="overview-section-head">
+                <p class="field-kicker">EXAMINATION / READOUT</p>
+                <h3>Review the current evidence.</h3>
+              </header>
+            <article class="card overview-readout" id="riskScoreCard">
+              <header class="card-header">
+                <div>
+                  <h2 id="riskHeading">Illustrative field risk trend</h2>
+                  <p class="card-subtitle" id="riskSubtitle">Example data only; not a measured field-risk trend.</p>
+                </div>
+                <div class="chip chip-soft" id="riskChip">Example</div>
+              </header>
+              <div class="confidence-display" id="confidenceDisplay" style="display:none;">
+                <div class="confidence-gauge-wrap">
+                  <svg viewBox="0 0 120 120" class="confidence-svg">
+                    <defs>
+                      <linearGradient id="confGrad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#1F7A5A" />
+                        <stop offset="100%" stop-color="#4FB286" />
+                      </linearGradient>
+                    </defs>
+                    <circle cx="60" cy="60" r="52" fill="none" stroke="#E5ECE9" stroke-width="8"></circle>
+                    <circle id="confArc" cx="60" cy="60" r="52" fill="none" stroke="url(#confGrad)" stroke-width="8"
+                      stroke-linecap="round" stroke-dasharray="0 326" transform="rotate(-90 60 60)"></circle>
+                  </svg>
+                  <div class="confidence-value">
+                    <span id="confPercent">0%</span>
+                    <span>Model score</span>
+                  </div>
+                </div>
+                <div class="confidence-details">
+                  <div class="conf-detail-row"><span>Model candidate</span><strong id="confDisease">—</strong></div>
+                  <div class="conf-detail-row"><span>Field risk</span><span class="risk-badge"
+                      id="confRiskBadge">—</span></div>
+                </div>
+              </div>
+              <details class="overview-risk-example" id="overviewRiskExample">
+                <summary>View the illustrative chart</summary>
+                <p>The two lines plot fictional example values. They do not represent actual weather or measured disease probability.</p>
+                <div class="chart-wrapper" id="riskChartWrap">
+                  <canvas id="riskChart" width="500" height="200" role="img" aria-label="Illustrative chart of two fictional seven-point trends; no measured field data"></canvas>
+                </div>
+                <div class="chart-legend" id="chartLegend">
+                  <span class="legend-item"><span class="legend-dot legend-risk"></span> Example disease series</span>
+                  <span class="legend-item"><span class="legend-dot legend-weather"></span> Example weather series</span>
+                </div>
+              </details>
+            </article>
+
+              <p class="overview-record-note">A result appears here after a successful examination. No current field-risk assessment or verified live measurement is inferred.</p>
+            </div>
+          </section>
+
+          <section class="overview-secondary" aria-labelledby="overviewSecondaryTitle">
+            <h3 id="overviewSecondaryTitle">Other workspace sections</h3>
+            <div class="overview-secondary-links">
+              <button type="button" data-overview-page="insurance"><span><strong>Insurance</strong><small>Policy and payout examples; verify actual records.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button type="button" data-overview-page="analytics"><span><strong>Analytics</strong><small>Planned reporting workspace.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <button type="button" data-overview-page="settings"><span><strong>Settings</strong><small>Profile and language controls.</small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+            </div>
+          </section>
+
+          <details class="overview-samples" id="overviewSamples">
+            <summary><span><strong>Example operational records</strong><small>Illustrative only · no connected farm records</small></span><span class="overview-sample-toggle" aria-hidden="true">+</span></summary>
+            <div class="overview-sample-content">
+              <p class="overview-sample-disclosure">All values, dates, names, percentages, weather, alerts and harvest records below are fictional interface examples. They are not current farm conditions, financial records, forecasts or actual tasks.</p>
           <!-- ── Stats Row ── -->
           <div class="dash-stats-row">
             <div class="dash-stat-card">
@@ -137,7 +241,7 @@
                 <span class="dash-stat-value" id="dashTemp">24 °C</span>
                 <span class="dash-stat-label" data-i18n="temperature">Temperature</span>
               </div>
-              <span class="dash-stat-badge dash-stat-up">☁️ Cloudy</span>
+              <span class="dash-stat-badge dash-stat-up">Sample: cloudy</span>
             </div>
             <div class="dash-stat-card">
               <div class="dash-stat-icon" style="background:rgba(246,153,63,0.1);color:#F6993F;">🌾</div>
@@ -145,7 +249,7 @@
                 <span class="dash-stat-value">1,200</span>
                 <span class="dash-stat-label" data-i18n="totalAcres">Total Acres</span>
               </div>
-              <span class="dash-stat-badge dash-stat-up">+3.2%</span>
+              <span class="dash-stat-badge dash-stat-up">Example +3.2%</span>
             </div>
             <div class="dash-stat-card">
               <div class="dash-stat-icon" style="background:rgba(66,153,225,0.1);color:#4299E1;">💰</div>
@@ -153,7 +257,7 @@
                 <span class="dash-stat-value">₹50,000</span>
                 <span class="dash-stat-label" data-i18n="revenue">Revenue</span>
               </div>
-              <span class="dash-stat-badge dash-stat-up">+12%</span>
+              <span class="dash-stat-badge dash-stat-up">Example +12%</span>
             </div>
             <div class="dash-stat-card">
               <div class="dash-stat-icon" style="background:rgba(252,92,101,0.1);color:#FC5C65;">⚠️</div>
@@ -161,17 +265,17 @@
                 <span class="dash-stat-value">3</span>
                 <span class="dash-stat-label" data-i18n="activeAlerts">Active Alerts</span>
               </div>
-              <span class="dash-stat-badge dash-stat-down">High</span>
+              <span class="dash-stat-badge dash-stat-down">Example: high</span>
             </div>
           </div>
 
-          <!-- ── Production Overview + Composite Risk ── -->
-          <section class="grid grid-12 gap-lg" style="margin-top:20px;">
+
+              <section class="grid grid-12 gap-lg overview-sample-production" aria-label="Illustrative production overview">
             <article class="card col-span-5">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="productionOverview">🌾 Production Overview</h2>
-                  <p class="card-subtitle" data-i18n="productionSubtitle">Crop yield distribution across active fields.</p>
+                  <h2 >Sample production overview</h2>
+                  <p class="card-subtitle" >Illustrative crop yield distribution; not connected field records.</p>
                 </div>
               </header>
               <div class="production-gauge-wrap">
@@ -198,57 +302,17 @@
               </div>
             </article>
 
-            <article class="card col-span-7" id="riskScoreCard">
-              <header class="card-header">
-                <div>
-                  <h2 id="riskHeading">Illustrative field risk trend</h2>
-                  <p class="card-subtitle" id="riskSubtitle">Example data only; not a measured field-risk trend.</p>
-                </div>
-                <div class="chip chip-soft" id="riskChip">Example</div>
-              </header>
-              <div class="chart-wrapper" id="riskChartWrap">
-                <canvas id="riskChart" width="500" height="200"></canvas>
-              </div>
-              <div class="confidence-display" id="confidenceDisplay" style="display:none;">
-                <div class="confidence-gauge-wrap">
-                  <svg viewBox="0 0 120 120" class="confidence-svg">
-                    <defs>
-                      <linearGradient id="confGrad" x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stop-color="#1F7A5A" />
-                        <stop offset="100%" stop-color="#4FB286" />
-                      </linearGradient>
-                    </defs>
-                    <circle cx="60" cy="60" r="52" fill="none" stroke="#E5ECE9" stroke-width="8"></circle>
-                    <circle id="confArc" cx="60" cy="60" r="52" fill="none" stroke="url(#confGrad)" stroke-width="8"
-                      stroke-linecap="round" stroke-dasharray="0 326" transform="rotate(-90 60 60)"></circle>
-                  </svg>
-                  <div class="confidence-value">
-                    <span id="confPercent">0%</span>
-                    <span>Model score</span>
-                  </div>
-                </div>
-                <div class="confidence-details">
-                  <div class="conf-detail-row"><span>Model candidate</span><strong id="confDisease">—</strong></div>
-                  <div class="conf-detail-row"><span>Field risk</span><span class="risk-badge"
-                      id="confRiskBadge">—</span></div>
-                </div>
-              </div>
-              <div class="chart-legend" id="chartLegend">
-                <span class="legend-item"><span class="legend-dot legend-risk"></span> Disease probability</span>
-                <span class="legend-item"><span class="legend-dot legend-weather"></span> Weather stress</span>
-              </div>
-            </article>
-          </section>
 
+              </section>
           <!-- ── Task Management + Harvest Summary ── -->
           <section class="grid grid-12 gap-lg" style="margin-top:20px;">
             <article class="card col-span-7">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="taskManagement">📋 Task Management</h2>
-                  <p class="card-subtitle">Active field operations and upcoming tasks.</p>
+                  <h2 >Sample task list</h2>
+                  <p class="card-subtitle">Illustrative tasks and dates only. Task editing is not connected.</p>
                 </div>
-                <button class="btn-primary btn-small" data-i18n="addNewTask">+ Add New Task</button>
+                <button class="btn-primary btn-small" type="button" disabled title="Task creation is not connected in this example">+ Add New Task</button>
               </header>
               <div class="table-wrapper">
                 <table class="table">
@@ -293,8 +357,8 @@
             <article class="card col-span-5">
               <header class="card-header">
                 <div>
-                  <h2 data-i18n="harvestSummary">🥬 Harvest Summary</h2>
-                  <p class="card-subtitle">Current season vegetable production.</p>
+                  <h2 >Sample harvest summary</h2>
+                  <p class="card-subtitle">Illustrative harvest amounts; not actual production.</p>
                 </div>
               </header>
               <div class="harvest-list">
@@ -311,6 +375,9 @@
               </div>
             </article>
           </section>
+
+            </div>
+          </details>
         </div>
 
         <!-- ╔══════════════════════════════════════════════╗

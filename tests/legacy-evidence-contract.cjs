@@ -3,7 +3,7 @@ const vm=require('node:vm'),a=require('node:assert/strict'),fs=require('node:fs'
 const main=fs.readFileSync(path.join(__dirname,'../frontend/js/main.js'),'utf8');
 const section=(start,end)=>{const i=main.indexOf(start),j=main.indexOf(end,i);a.ok(i>=0&&j>i);return main.slice(i,j)};
 const display=section('  function displayPredictionResults(data)', '  function hideResultCards()');
-const guidance=section('  /* ─── Treatment guidance', '  /* ─── Feature 8:');
+const guidance=section('  /* ─── Treatment guidance', '  /* ─── Weather outlook:');
 const fert=section('  function fertilizerNote(value)', '  /* ─── Advisory Copy');
 const advisory=section('  let _advisoryPending = false;', '  /* ─── Treatment guidance');
 const nodes=new Map(),timers=new Map(),speech=[],requests=[];

@@ -489,7 +489,7 @@
 
     // ── Page-based navigation ──
     const PAGE_TITLES = {
-      dashboard: 'Dashboard',
+      dashboard: 'Field Intelligence',
       crop: 'Crop Detection',
       plant: 'Plant Intelligence',
       treatment: 'Treatment & Advisory',
@@ -518,7 +518,14 @@
       });
       // Update topbar title
       if (topbarTitle && PAGE_TITLES[page]) {
-        topbarTitle.textContent = PAGE_TITLES[page];
+        if (page === 'dashboard') {
+          topbarTitle.setAttribute('data-i18n', 'title_overview');
+          topbarTitle.textContent = (TRANSLATIONS[currentLang] || TRANSLATIONS.en || {}).title_overview || PAGE_TITLES.dashboard;
+        } else {
+          // The overview translation must not overwrite a different route title.
+          topbarTitle.removeAttribute('data-i18n');
+          topbarTitle.textContent = PAGE_TITLES[page];
+        }
       }
       // Save active page
       try { localStorage.setItem('active_page', page); } catch { }
@@ -534,6 +541,19 @@
       link.addEventListener('click', (e) => {
         e.preventDefault();
         navigateTo(link.dataset.page);
+      });
+    });
+
+    // Overview shortcuts share the same route state as sidebar navigation.
+    doc.querySelectorAll('button[data-overview-page]').forEach(button => {
+      button.addEventListener('click', () => {
+        const page = button.dataset.overviewPage;
+        if (!Object.prototype.hasOwnProperty.call(PAGE_TITLES, page)) return;
+        navigateTo(page);
+        if (topbarTitle) {
+          topbarTitle.setAttribute('tabindex', '-1');
+          topbarTitle.focus({ preventScroll: true });
+        }
       });
     });
 
@@ -1031,6 +1051,8 @@
     riskChartWrap.style.display = 'none';
     chartLegend.style.display = 'none';
     confDisplay.style.display = 'flex';
+    const overviewExample = doc.getElementById('overviewRiskExample');
+    if (overviewExample) overviewExample.hidden = true;
     doc.getElementById('riskHeading').textContent = 'Crop image model result';
     riskSubtitle.textContent = 'Model score from the uploaded image; not a diagnosis, severity or field-risk estimate.';
     riskChip.textContent = 'Model output';
@@ -1232,6 +1254,8 @@
     if (confDisplay) confDisplay.style.display = 'none';
     if (riskChartWrap) riskChartWrap.style.display = 'block';
     if (chartLegend) chartLegend.style.display = 'flex';
+    const overviewExample = doc.getElementById('overviewRiskExample');
+    if (overviewExample) { overviewExample.hidden = false; overviewExample.open = false; }
     const riskHeading = doc.getElementById('riskHeading');
     const riskSubtitle = doc.getElementById('riskSubtitle');
     const riskChip = doc.getElementById('riskChip');
