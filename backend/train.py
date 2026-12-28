@@ -8,6 +8,7 @@ import numpy as np
 import tensorflow as tf
 from sklearn.metrics import confusion_matrix
 
+from .artifact_manifest import ordered_names, write_training_release
 from .config import (
   ACCURACY_PLOT_PATH,
   CONFUSION_MATRIX_PATH,
@@ -26,15 +27,20 @@ def create_generators(batch_size: int) -> Tuple[tf.keras.preprocessing.image.Dir
   if not PLANTVILLAGE_DIR.exists():
     raise FileNotFoundError(f"Dataset directory not found: {PLANTVILLAGE_DIR}")
 
-  datagen = tf.keras.preprocessing.image.ImageDataGenerator(
+  train_datagen = tf.keras.preprocessing.image.ImageDataGenerator(
     rescale=1.0 / 255.0,
     validation_split=VALIDATION_SPLIT,
     horizontal_flip=True,
     zoom_range=0.2,
     rotation_range=20,
   )
+  # Evaluate the original validation photos, not randomly augmented variants.
+  val_datagen = tf.keras.preprocessing.image.ImageDataGenerator(
+    rescale=1.0 / 255.0,
+    validation_split=VALIDATION_SPLIT,
+  )
 
-  train_gen = datagen.flow_from_directory(
+  train_gen = train_datagen.flow_from_directory(
     PLANTVILLAGE_DIR,
     target_size=IMAGE_SIZE,
     batch_size=batch_size,
@@ -42,7 +48,7 @@ def create_generators(batch_size: int) -> Tuple[tf.keras.preprocessing.image.Dir
     subset="training",
   )
 
-  val_gen = datagen.flow_from_directory(
+  val_gen = val_datagen.flow_from_directory(
     PLANTVILLAGE_DIR,
     target_size=IMAGE_SIZE,
     batch_size=batch_size,
@@ -193,7 +199,10 @@ def train(epochs: int, force: bool = False) -> None:
   train_gen, val_gen = create_generators(batch_size=BATCH_SIZE)
   num_classes = train_gen.num_classes
   class_indices = train_gen.class_indices
-  logger.info("Detected %d classes: %s", num_classes, list(class_indices.keys()))
+  class_names = ordered_names(class_indices)
+  if class_indices != val_gen.class_indices or len(class_names) != num_classes:
+    raise ValueError("Training and validation generator class mappings do not agree.")
+  logger.info("Detected %d classes: %s", num_classes, class_names)
 
   model = build_model(num_classes=num_classes)
 
@@ -223,6 +232,8 @@ def train(epochs: int, force: bool = False) -> None:
     logger.error(message)
     raise RuntimeError(message)
 
+  write_training_release(MODEL_PATH, class_indices)
+
   logger.info("Generating training history plots.")
   plot_history(history)
 
@@ -231,7 +242,6 @@ def train(epochs: int, force: bool = False) -> None:
   predictions = model.predict(val_gen)
   y_pred = np.argmax(predictions, axis=1)
   y_true = val_gen.classes
-  class_names = list(class_indices.keys())
   plot_confusion_matrix(y_true, y_pred, class_names)
   logger.info("Training artifacts saved under %s", Path(MODEL_PATH).parents[1])
   print("TRAINING COMPLETED SUCCESSFULLY")

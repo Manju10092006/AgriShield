@@ -1,11 +1,14 @@
+from calendar import isleap
 from typing import Dict, List, Tuple
 
 import pandas as pd
 
 from ..utils import append_json_record, setup_logging
+from ..simulation_log import read_json_records, simulation_log_guard
 from .config import (
   DROUGHT_ALERTS_LOG_PATH,
   DROUGHT_THRESHOLD,
+  PAYOUTS_LOG_PATH,
   RAINFALL_DATA_PATH,
   RISK_TRIGGER_THRESHOLD,
 )
@@ -43,20 +46,33 @@ def load_rainfall_data() -> pd.DataFrame:
       "Expected either (Year,State,District,Rainfall_mm) or (date,state_name,actual)."
     )
 
-  df = df.dropna(subset=["date", "state_name", "actual"])
-  df["date"] = pd.to_datetime(df["date"], errors="coerce")
-  df = df.dropna(subset=["date"])
-  df["Year"] = df["date"].dt.year.astype(int)
-  df["State"] = df["state_name"].astype(str)
-  # No district column in this dataset; treat State as District for monitoring.
-  df["District"] = df["state_name"].astype(str)
-  df["Rainfall_mm"] = df["actual"].astype(float)
+  # Every valid date in a state-year must be represented once. Never treat
+  # missing daily readings or a partial current year as low rainfall.
+  df = df.loc[:, ["date", "state_name", "actual"]].copy()
+  df["date"] = pd.to_datetime(df["date"], format="%Y-%m-%d", errors="coerce")
+  df["State"] = df["state_name"].astype("string").str.strip()
+  df["Rainfall_mm"] = pd.to_numeric(df["actual"], errors="coerce")
+  df = df[df["date"].notna() & df["State"].notna() & df["State"].ne("")]
+  df["Year"] = df["date"].dt.year
+  valid_reading = df["Rainfall_mm"].ge(0) & df["Rainfall_mm"].lt(float("inf"))
+  df.loc[~valid_reading, "Rainfall_mm"] = float("nan")
 
-  yearly = (
-    df.groupby(["Year", "State", "District"], as_index=False)["Rainfall_mm"]
-    .sum()
-    .sort_values("Year")
+  # Repeated identical observations do not increase annual totals. A
+  # conflicting or missing observation invalidates the date and hence year.
+  df = df.drop_duplicates(subset=["State", "date", "Rainfall_mm"])
+  df.loc[df.duplicated(subset=["State", "date"], keep=False), "Rainfall_mm"] = float("nan")
+  daily = df.drop_duplicates(subset=["State", "date"])
+  totals = daily.groupby(["Year", "State"], as_index=False).agg(
+    Rainfall_mm=("Rainfall_mm", "sum"),
+    observed_days=("Rainfall_mm", "count"),
   )
+  expected_days = totals["Year"].map(lambda year: 366 if isleap(year) else 365)
+  yearly = totals.loc[totals["observed_days"].eq(expected_days)].copy()
+  # Existing downstream schema requires a district label. These are state
+  # aggregates, not district measurements.
+  yearly["District"] = yearly["State"]
+  yearly = yearly[["Year", "State", "District", "Rainfall_mm"]].sort_values("Year")
+
   return yearly
 
 
@@ -68,17 +84,21 @@ def compute_district_risks(df: pd.DataFrame) -> List[DistrictRisk]:
 
   for (state, district), group in grouped:
     group = group.sort_values("Year")
-    group["rolling_avg"] = group["Rainfall_mm"].rolling(window=10, min_periods=10).mean()
+    baseline = group["Rainfall_mm"].shift(1).rolling(window=10, min_periods=10).mean()
+    # One annual total per year is guaranteed by the loader. Require the
+    # immediately preceding ten calendar years and a nonzero denominator.
+    consecutive = group["Year"].diff().eq(1).rolling(window=10, min_periods=10).sum().eq(10)
+    group["rolling_avg"] = baseline.where(consecutive & baseline.gt(0))
     group["is_drought"] = (
       group["rolling_avg"].notna()
       & (group["Rainfall_mm"] < DROUGHT_THRESHOLD * group["rolling_avg"])
     )
 
     for idx, row in group.iterrows():
-      if pd.isna(row["rolling_avg"]):
+      if pd.isna(row["rolling_avg"]) or row["rolling_avg"] <= 0:
         continue
 
-      past = group[group["Year"] < row["Year"]]
+      past = group[(group["Year"] < row["Year"]) & group["rolling_avg"].notna()]
       if past.empty:
         historical_freq = 0.0
       else:
@@ -116,7 +136,20 @@ def compute_district_risks(df: pd.DataFrame) -> List[DistrictRisk]:
   return risks
 
 
+def _check_simulation_logs() -> None:
+  read_json_records(DROUGHT_ALERTS_LOG_PATH)
+  read_json_records(PAYOUTS_LOG_PATH)
+
+
 def evaluate_and_trigger(risks: List[DistrictRisk]) -> Dict[str, List[dict]]:
+  # Verify both existing logs before any writes in this process. This is
+  # not a cross-file transaction; a failure between writes may be partial.
+  with simulation_log_guard():
+    _check_simulation_logs()
+    return _evaluate_and_trigger(risks)
+
+
+def _evaluate_and_trigger(risks: List[DistrictRisk]) -> Dict[str, List[dict]]:
   drought_records: List[dict] = []
   payout_records: List[dict] = []
 
@@ -155,6 +188,10 @@ def evaluate_and_trigger(risks: List[DistrictRisk]) -> Dict[str, List[dict]]:
 
 
 def run_monitor() -> Dict[str, List[dict]]:
+  # Fail before reading rainfall data or evaluating any simulated records
+  # when either existing log is unavailable; evaluate_and_trigger rechecks.
+  with simulation_log_guard():
+    _check_simulation_logs()
   df = load_rainfall_data()
   logger.info("Loaded rainfall data with %d records.", len(df))
   risks = compute_district_risks(df)

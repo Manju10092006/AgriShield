@@ -1,0 +1,62 @@
+name: Synthetic prediction ranking regression
+
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'scripts/build-vercel.mjs'
+      - 'tests/dashboard-rank-contract.cjs'
+      - 'tests/legacy-rank-contract.cjs'
+      - 'tests/public-api-origin-contract.cjs'
+      - 'tests/prediction-ranking-browser.cjs'
+      - 'tests/dashboard-photo-race.cjs'
+      - 'tests/vision-fallback-contract.cjs'
+      - 'tests/ci-prediction-ranking.sh'
+      - '.github/workflows/prediction-ranking.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - 'scripts/build-vercel.mjs'
+      - 'tests/dashboard-rank-contract.cjs'
+      - 'tests/legacy-rank-contract.cjs'
+      - 'tests/public-api-origin-contract.cjs'
+      - 'tests/prediction-ranking-browser.cjs'
+      - 'tests/dashboard-photo-race.cjs'
+      - 'tests/vision-fallback-contract.cjs'
+      - 'tests/ci-prediction-ranking.sh'
+      - '.github/workflows/prediction-ranking.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prediction-ranking-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic-ranking:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+          check-latest: false
+      - name: Offline Node rank, photo race, vision and origin contracts
+        run: node --test tests/dashboard-rank-contract.cjs tests/legacy-rank-contract.cjs tests/public-api-origin-contract.cjs tests/dashboard-photo-race.cjs tests/vision-fallback-contract.cjs
+      - name: Build fixture-only frontend
+        env:
+          AGRISHIELD_PUBLIC_API_ORIGIN: https://api.example.invalid
+          AGRISHIELD_PUBLIC_AI_ORIGIN: ''
+        run: node scripts/build-vercel.mjs
+      - name: Built workspace browser regressions
+        shell: bash
+        run: bash tests/ci-prediction-ranking.sh

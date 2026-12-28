@@ -1,9 +1,8 @@
-import json
 import logging
-from pathlib import Path
-from typing import Any, Dict, List
 
 from .config import LOGS_DIR, TRAINING_LOG_PATH
+# Keep the original import path for existing simulation callers.
+from .simulation_log import append_json_record
 
 
 def setup_logging(name: str = "agrishield") -> logging.Logger:
@@ -32,25 +31,5 @@ def setup_logging(name: str = "agrishield") -> logging.Logger:
     logger.addHandler(stream_handler)
 
   return logger
-
-
-def append_json_record(path: Path, record: Dict[str, Any]) -> None:
-  """
-  Append a JSON record to a file that stores an array of objects.
-  """
-  path.parent.mkdir(parents=True, exist_ok=True)
-  data: List[Dict[str, Any]] = []
-  if path.exists():
-    try:
-      with path.open("r", encoding="utf-8") as f:
-        data = json.load(f)
-        if not isinstance(data, list):
-          data = []
-    except json.JSONDecodeError:
-      data = []
-
-  data.append(record)
-  with path.open("w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2, ensure_ascii=False)
 
 
