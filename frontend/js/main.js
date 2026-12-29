@@ -44,9 +44,10 @@
   }
 
   /* ═══════ CONFIG ═══════ */
-  const API_BASE = 'http://127.0.0.1:8000';
-  const PREDICT_URL = API_BASE + '/predict';
-  const AI_BASE = 'http://127.0.0.1:4000/ai';
+  const API_BASE = window.resolveAgriShieldApiOrigin?.() || null;
+  const PREDICT_URL = API_BASE ? API_BASE + '/predict' : null;
+  const AI_ORIGIN = window.resolveAgriShieldAiOrigin?.() || null;
+  const AI_BASE = window.resolveAgriShieldAiBase?.() || null;
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
   const LANGUAGE_CONFIG = {
@@ -123,161 +124,63 @@
     return clean;
   }
 
-  function getOpenAIApiKey() {
-    if (window.AGRISHIELD_OPENAI_KEY && typeof window.AGRISHIELD_OPENAI_KEY === 'string') {
-      return window.AGRISHIELD_OPENAI_KEY.trim();
-    }
-    try {
-      const stored = localStorage.getItem('agrishield_openai_key');
-      return stored && stored.trim() ? stored.trim() : null;
-    } catch {
-      return null;
-    }
+  // Voice output is opt-in for this exact configured AI origin. Do not read
+  // browser-stored provider keys or silently switch speech providers.
+  const VOICE_CONSENT_KEY = 'agrishield_voice_origin_v1';
+  let voiceRequest = null, voiceAudio = null, voiceAudioUrl = null, voiceGeneration = 0;
+
+  function stopVoiceOutput() {
+    voiceGeneration++;
+    if (voiceRequest) voiceRequest.abort();
+    voiceRequest = null;
+    if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; }
+    if (voiceAudioUrl) { URL.revokeObjectURL(voiceAudioUrl); voiceAudioUrl = null; }
   }
 
-  async function speakWithOpenAI(prepared, langCode, apiKey) {
-    if (!apiKey) return false;
-    try {
-      const resp = await fetch('https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + apiKey,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini-tts',
-          voice: 'alloy',
-          input: prepared
-        })
-      });
-      if (!resp.ok) {
-        console.warn('[AgriShield] OpenAI TTS HTTP error:', resp.status);
-        return false;
-      }
-      const arrayBuffer = await resp.arrayBuffer();
-      const blob = new Blob([arrayBuffer], { type: 'audio/mpeg' });
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      return await new Promise((resolve) => {
-        audio.addEventListener('ended', () => {
-          URL.revokeObjectURL(url);
-          resolve(true);
-        });
-        audio.addEventListener('error', () => {
-          URL.revokeObjectURL(url);
-          resolve(false);
-        });
-        audio.play().catch(() => {
-          URL.revokeObjectURL(url);
-          resolve(false);
-        });
-      });
-    } catch (e) {
-      console.warn('[AgriShield] OpenAI TTS failed:', e.message);
-      return false;
-    }
-  }
-
-  /** Speak text with multilingual TTS cascade */
   async function speakAI(text, language) {
-    if (!text || !voiceEnabled) return;
-
+    if (!text || !voiceEnabled || !AI_BASE) return false;
     const prepared = prepareTextForSpeech(text);
-    if (!prepared) return;
-
+    if (!prepared) return false;
     const langCode = LANGUAGE_VOICE_MAP[language] || 'en';
-
-    // 1) Try client-side OpenAI TTS (if user storage key is set)
+    stopVoiceOutput();
+    const generation = voiceGeneration;
+    const controller = new AbortController();
+    voiceRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 5000);
     try {
-      const apiKey = getOpenAIApiKey();
-      if (apiKey) {
-        const ok = await speakWithOpenAI(prepared, langCode, apiKey);
-        if (ok) return;
-      }
-    } catch (e) {
-      console.warn('[TTS] Client OpenAI failed:', e.message);
-    }
-
-    // 2) Try server-side TTS endpoint (/ai/speak) — only if server likely has OpenAI
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
-      const ttsRes = await fetch(AI_BASE + '/speak', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(AI_BASE + '/speak', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: prepared, language: langCode }),
+        credentials: 'omit', cache: 'no-store', redirect: 'error',
         signal: controller.signal
       });
-      clearTimeout(timeout);
-      if (ttsRes.ok) {
-        const blob = await ttsRes.blob();
-        if (blob.size > 100) {  // Valid audio file
-          const url = URL.createObjectURL(blob);
-          const audio = new Audio(url);
-          await new Promise((resolve) => {
-            audio.addEventListener('ended', () => { URL.revokeObjectURL(url); resolve(); });
-            audio.addEventListener('error', () => { URL.revokeObjectURL(url); resolve(); });
-            audio.play().catch(() => { URL.revokeObjectURL(url); resolve(); });
-          });
-          return;
-        }
-      }
-    } catch (e) {
-      // Silently skip — not an error, server just doesn't have OpenAI key
-    }
-
-    // 3) Browser TTS fallback — guaranteed to work
-    useBrowserTTS(prepared, langCode);
-  }
-
-  /** Browser speechSynthesis with robust voice matching */
-  function useBrowserTTS(text, langCode) {
-    if (!window.speechSynthesis) return;
-
-    // BCP-47 locale mapping for Indian languages
-    const BCP47_MAP = {
-      'en': 'en-US', 'hi': 'hi-IN', 'te': 'te-IN', 'ta': 'ta-IN',
-      'kn': 'kn-IN', 'mr': 'mr-IN', 'ml': 'ml-IN', 'gu': 'gu-IN',
-      'pa': 'pa-IN', 'bn': 'bn-IN', 'or': 'or-IN', 'ur': 'ur-IN',
-      'es': 'es-ES', 'fr': 'fr-FR', 'de': 'de-DE', 'ja': 'ja-JP',
-      'zh': 'zh-CN', 'ar': 'ar-SA'
-    };
-    const locale = BCP47_MAP[langCode] || langCode;
-
-    function doSpeak() {
-      const voices = speechSynthesis.getVoices();
-      // Prefer exact locale match, then prefix match, then English
-      const voice =
-        voices.find(v => v.lang === locale) ||
-        voices.find(v => v.lang.toLowerCase().startsWith(langCode.toLowerCase())) ||
-        voices.find(v => v.lang.toLowerCase().startsWith('en'));
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      if (voice) utterance.voice = voice;
-      utterance.lang = voice?.lang || locale;
-      utterance.rate = 0.95;
-      speechSynthesis.cancel();
-      speechSynthesis.speak(utterance);
-    }
-
-    // Chrome loads voices asynchronously — wait if needed
-    const voices = speechSynthesis.getVoices();
-    if (voices.length > 0) {
-      doSpeak();
-    } else {
-      speechSynthesis.onvoiceschanged = () => {
-        speechSynthesis.onvoiceschanged = null;
-        doSpeak();
+      if (!voiceEnabled || generation !== voiceGeneration) return false;
+      if (!response.ok || !/^audio\//i.test(response.headers.get('Content-Type') || '')) throw new Error('Voice unavailable');
+      const blob = await response.blob();
+      if (!voiceEnabled || generation !== voiceGeneration) return false;
+      if (!blob.size || blob.size > 2 * 1024 * 1024) throw new Error('Invalid voice response');
+      const url = URL.createObjectURL(blob);
+      voiceAudioUrl = url;
+      const audio = new Audio(url);
+      voiceAudio = audio;
+      const cleanup = () => {
+        if (voiceAudio === audio) stopVoiceOutput();
       };
-      // Safety: if voices never load, speak anyway after 500ms
-      setTimeout(doSpeak, 500);
+      audio.addEventListener('ended', cleanup, { once: true });
+      audio.addEventListener('error', cleanup, { once: true });
+      await audio.play();
+      if (!voiceEnabled || generation !== voiceGeneration) return false;
+      return true;
+    } catch {
+      if (voiceEnabled && generation === voiceGeneration) {
+        stopVoiceOutput();
+        toast('Voice output unavailable from the configured AI service.');
+      }
+      return false;
+    } finally {
+      clearTimeout(timeout);
+      if (voiceRequest === controller) voiceRequest = null;
     }
-  }
-
-  // Preload voices (some browsers load them async)
-  if (window.speechSynthesis) {
-    speechSynthesis.onvoiceschanged = () => { speechSynthesis.getVoices(); };
-    speechSynthesis.getVoices();
   }
 
   /* ═══════ STATE ═══════ */
@@ -285,17 +188,18 @@
   let isAnalyzing = false;
   let lastPrediction = null;
   let lastAdvisory = null;
-  let voiceEnabled = true;
+  let voiceEnabled = false;
   let currentLang = 'en';
   let detectionSource = 'ml'; // 'ml' or 'gemini-vision'
 
   try {
     currentLang = localStorage.getItem('lang') || localStorage.getItem('agrishield_lang') || 'en';
-    const storedVoice = localStorage.getItem('agrishield_voice_muted');
-    if (storedVoice === 'true') voiceEnabled = false;
+    // A legacy unmuted preference alone never authorizes remote speech.
+    voiceEnabled = Boolean(AI_ORIGIN && localStorage.getItem(VOICE_CONSENT_KEY) === AI_ORIGIN
+      && localStorage.getItem('agrishield_voice_muted') !== 'true');
   } catch {
     currentLang = 'en';
-    voiceEnabled = true;
+    voiceEnabled = false;
   }
 
 
@@ -369,31 +273,32 @@
     }
   };
 
-  /* Default plant data for unknown crops */
-  const DEFAULT_PLANT = {
-    sciName: 'Unknown', common: '—', genus: '—', family: '—', order: '—', plantClass: '—',
-    sunlight: 'Full Sun', soil: 'Well-drained', ph: '6.0 - 7.0', temp: '15-30°C', water: 'Moderate', repot: 'Varies',
-    pests: ['Aphids', 'Spider mites', 'Whiteflies'], diseases: ['Leaf spot', 'Root rot', 'Powdery mildew'],
-    uses: 'Consult agricultural extension services for specific uses.', culture: 'Regional crop with local significance.', similar: []
+  /* Unmapped crops must never inherit an invented reference profile. */
+  const UNKNOWN_PLANT = {
+    sciName: 'Not available', common: '—', genus: '—', family: '—', order: '—', plantClass: '—',
+    sunlight: 'Not available', soil: 'Not available', ph: 'Not available', temp: 'Not available', water: 'Not available', repot: 'Not available',
+    pests: ['No reference available'], diseases: ['No reference available'],
+    uses: 'No crop-specific reference available.', culture: 'No crop-specific reference available.', similar: []
   };
 
   /** Extract base plant name from predicted class like "Tomato___Late_blight" */
   function extractPlantName(predictedClass) {
-    const parts = predictedClass.split(/[_]+/);
-    // Return first part with capital letter
-    const name = parts[0].charAt(0).toUpperCase() + parts[0].slice(1).toLowerCase();
-    return name;
+    // Preserve the crop component of PlantVillage labels, including compound
+    // names. Only explicit aliases below can map it to a reference profile.
+    const raw = predictedClass.includes('___') ? predictedClass.split('___')[0] : predictedClass.split('_')[0];
+    return raw.replace(/_/g, ' ').trim() || 'Unknown crop';
   }
 
   function getPlantData(predictedClass) {
     const plantName = extractPlantName(predictedClass);
-    // Find matching plant knowledge
-    for (const key of Object.keys(PLANT_KNOWLEDGE)) {
-      if (plantName.toLowerCase().includes(key.toLowerCase()) || key.toLowerCase().includes(plantName.toLowerCase())) {
-        return { ...PLANT_KNOWLEDGE[key], displayName: key };
-      }
+    const normalized = plantName.toLowerCase().replace(/\s+/g, ' ');
+    const aliases = { 'corn (maize)': 'Corn', 'pepper, bell': 'Pepper', 'pepper bell': 'Pepper', 'pepper,': 'Pepper', 'cherry (including sour)': 'Cherry' };
+    const key = Object.hasOwn(aliases, normalized) ? aliases[normalized] :
+      Object.keys(PLANT_KNOWLEDGE).find(name => name.toLowerCase() === normalized);
+    if (key && Object.hasOwn(PLANT_KNOWLEDGE, key)) {
+      return { ...PLANT_KNOWLEDGE[key], displayName: key, referenceAvailable: true };
     }
-    return { ...DEFAULT_PLANT, displayName: plantName };
+    return { ...UNKNOWN_PLANT, displayName: plantName, referenceAvailable: false };
   }
 
   function isHealthy(predictedClass) {
@@ -428,7 +333,8 @@
     if (!appShell || !sidebar) return;
 
     // Restore expand state from localStorage
-    const savedExpanded = localStorage.getItem('sidebar_expanded');
+    let savedExpanded;
+    try { savedExpanded = localStorage.getItem('sidebar_expanded'); } catch { }
     if (savedExpanded === 'true') {
       appShell.classList.add('sidebar-expanded');
     }
@@ -440,31 +346,55 @@
         const isExpanded = appShell.classList.contains('sidebar-expanded');
         expandBtn.textContent = isExpanded ? '✕' : '☰';
         expandBtn.title = isExpanded ? 'Collapse sidebar' : 'Expand sidebar';
+        expandBtn.setAttribute('aria-label', expandBtn.title);
+        expandBtn.setAttribute('aria-expanded', String(isExpanded));
         try { localStorage.setItem('sidebar_expanded', String(isExpanded)); } catch { }
       });
       if (appShell.classList.contains('sidebar-expanded')) {
         expandBtn.textContent = '✕';
         expandBtn.title = 'Collapse sidebar';
+        expandBtn.setAttribute('aria-label', expandBtn.title);
+        expandBtn.setAttribute('aria-expanded', 'true');
       }
     }
 
-    // Mobile toggle
-    if (toggleBtn) {
-      toggleBtn.addEventListener('click', () => {
-        sidebar.classList.toggle('is-open');
-      });
+    // Mobile drawer: external opener remains reachable with the sidebar closed.
+    const closeBtn = doc.getElementById('sidebarClose');
+    const mobile = window.matchMedia('(max-width: 1024px)');
+    function setDrawer(open, restoreFocus = false) {
+      const expanded = mobile.matches && open;
+      if (restoreFocus && mobile.matches && toggleBtn) toggleBtn.focus();
+      sidebar.classList.toggle('is-open', expanded);
+      sidebar.inert = mobile.matches && !expanded;
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', String(expanded));
+        toggleBtn.setAttribute('aria-label', expanded ? 'Close navigation' : 'Open navigation');
+      }
+      if (expanded && closeBtn) closeBtn.focus();
     }
+    if (toggleBtn) toggleBtn.addEventListener('click', () => {
+      const open = !sidebar.classList.contains('is-open');
+      setDrawer(open, !open);
+    });
+    if (closeBtn) closeBtn.addEventListener('click', () => setDrawer(false, true));
+    mobile.addEventListener('change', () => setDrawer(false, mobile.matches && sidebar.contains(doc.activeElement)));
+    setDrawer(false);
 
-    // Close sidebar on outside click (mobile)
+    doc.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && sidebar.classList.contains('is-open')) {
+        e.preventDefault();
+        setDrawer(false, true);
+      }
+    });
     doc.addEventListener('click', (e) => {
-      if (sidebar.classList.contains('is-open') && !sidebar.contains(e.target) && e.target !== toggleBtn) {
-        sidebar.classList.remove('is-open');
+      if (sidebar.classList.contains('is-open') && !sidebar.contains(e.target) && !toggleBtn?.contains(e.target)) {
+        setDrawer(false, sidebar.contains(doc.activeElement));
       }
     });
 
     // ── Page-based navigation ──
     const PAGE_TITLES = {
-      dashboard: 'Dashboard',
+      dashboard: 'Field Intelligence',
       crop: 'Crop Detection',
       plant: 'Plant Intelligence',
       treatment: 'Treatment & Advisory',
@@ -486,16 +416,26 @@
       });
       // Update sidebar active state
       sidebarLinks.forEach(l => {
-        l.classList.toggle('active', l.dataset.page === page);
+        const current = l.dataset.page === page;
+        l.classList.toggle('active', current);
+        if (current) l.setAttribute('aria-current', 'page');
+        else l.removeAttribute('aria-current');
       });
       // Update topbar title
       if (topbarTitle && PAGE_TITLES[page]) {
-        topbarTitle.textContent = PAGE_TITLES[page];
+        if (page === 'dashboard') {
+          topbarTitle.setAttribute('data-i18n', 'title_overview');
+          topbarTitle.textContent = (TRANSLATIONS[currentLang] || TRANSLATIONS.en || {}).title_overview || PAGE_TITLES.dashboard;
+        } else {
+          // The overview translation must not overwrite a different route title.
+          topbarTitle.removeAttribute('data-i18n');
+          topbarTitle.textContent = PAGE_TITLES[page];
+        }
       }
       // Save active page
       try { localStorage.setItem('active_page', page); } catch { }
       // Close mobile sidebar
-      sidebar.classList.remove('is-open');
+      setDrawer(false, sidebar.classList.contains('is-open'));
       // Scroll to top
       const content = qs('.content');
       if (content) content.scrollTop = 0;
@@ -509,8 +449,22 @@
       });
     });
 
+    // Overview shortcuts share the same route state as sidebar navigation.
+    doc.querySelectorAll('button[data-overview-page]').forEach(button => {
+      button.addEventListener('click', () => {
+        const page = button.dataset.overviewPage;
+        if (!Object.prototype.hasOwnProperty.call(PAGE_TITLES, page)) return;
+        navigateTo(page);
+        if (topbarTitle) {
+          topbarTitle.setAttribute('tabindex', '-1');
+          topbarTitle.focus({ preventScroll: true });
+        }
+      });
+    });
+
     // Restore last active page
-    const savedPage = localStorage.getItem('active_page');
+    let savedPage;
+    try { savedPage = localStorage.getItem('active_page'); } catch { }
     if (savedPage && doc.querySelector('.page-section[data-page="' + savedPage + '"]')) {
       navigateTo(savedPage);
     }
@@ -765,14 +719,16 @@
     const shell = qs('.app-shell');
     if (!shell) return;
 
-    // Sidebar toggle (mobile)
-    const sidebar = qs('.sidebar');
-    const toggle = doc.getElementById('sidebarToggle');
-    if (sidebar && toggle) {
-      toggle.addEventListener('click', () => sidebar.classList.toggle('is-open'));
-    }
-
     initUploadZone();
+    const advisoryButton = doc.getElementById('requestAdvisoryBtn');
+    const advisoryConfigStatus = doc.getElementById('advisoryConfigStatus');
+    if (advisoryConfigStatus) advisoryConfigStatus.hidden = Boolean(AI_BASE);
+    if (advisoryButton) {
+      advisoryButton.disabled = !AI_BASE;
+      advisoryButton.addEventListener('click', () => {
+        if (AI_BASE && lastPrediction) generateAdvisory(lastPrediction);
+      });
+    }
     initRiskChart();
     initRainChart();
     initChatWidget();
@@ -799,43 +755,20 @@
     const retryBtn = doc.getElementById('retryBtn');
 
     if (!zone || !input) return;
+    const apiStatus = doc.getElementById('legacyApiConfigurationStatus');
+    if (apiStatus) apiStatus.hidden = Boolean(PREDICT_URL);
 
-    // File handling
-    function handleFile(file) {
-      if (!file) return;
-      const valid = ['image/png', 'image/jpeg', 'image/jpg'];
-      if (!valid.includes(file.type)) { toast('Please upload a PNG or JPEG image.'); return; }
-      if (file.size > MAX_FILE_SIZE) { toast('File too large. Max 10 MB.'); return; }
-
-      selectedFile = file;
-
-      // Show preview
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        previewImage.src = e.target.result;
-        previewName.textContent = file.name;
-        previewSize.textContent = formatBytes(file.size);
-        uploadInner.style.display = 'none';
-        uploadPreview.style.display = 'block';
-        uploadActions.style.display = 'flex';
-        analyzeBtn.disabled = false;
-        uploadError.style.display = 'none';
-        uploadLoading.style.display = 'none';
-      };
-      reader.readAsDataURL(file);
-    }
-
-    input.addEventListener('change', (e) => { if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]); });
-
-    ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('is-dragging'); }));
-    ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('is-dragging'); }));
-    zone.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]); });
-
-    // Clear button
-    clearBtn.addEventListener('click', () => {
+    // Commit a selection only after its preview can actually be decoded.
+    // A failed or superseded read must never leave a different file behind
+    // the visible preview or allow the previous photo to be submitted.
+    let selectionRevision = 0;
+    function resetSelection() {
+      ++selectionRevision;
       selectedFile = null;
       input.value = '';
-      previewImage.src = '';
+      previewImage.removeAttribute('src');
+      previewName.textContent = '';
+      previewSize.textContent = '';
       uploadInner.style.display = 'block';
       uploadPreview.style.display = 'none';
       uploadActions.style.display = 'none';
@@ -843,12 +776,67 @@
       uploadError.style.display = 'none';
       analyzeBtn.disabled = true;
       hideResultCards();
+    }
+
+    async function handleFile(file) {
+      if (!file || isAnalyzing) return;
+      resetSelection();
+      const revision = selectionRevision;
+      const valid = ['image/png', 'image/jpeg', 'image/jpg'];
+      if (!valid.includes(file.type)) { toast('Please upload a PNG or JPEG image.'); return; }
+      if (file.size > MAX_FILE_SIZE) { toast('File too large. Max 10 MB.'); return; }
+      if (!file.size) { toast('This file is empty. Choose another photo.'); return; }
+
+      try {
+        const src = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reader.onabort = () => reject(new Error('Photo read failed'));
+          reader.readAsDataURL(file);
+        });
+        if (revision !== selectionRevision || isAnalyzing) return;
+        const preview = new Image();
+        preview.src = src;
+        await preview.decode();
+        if (revision !== selectionRevision || isAnalyzing) return;
+        if (!preview.naturalWidth || !preview.naturalHeight ||
+            preview.naturalWidth * preview.naturalHeight > 20_000_000) {
+          toast('Choose a valid photo no larger than 20 megapixels.');
+          return;
+        }
+        selectedFile = file;
+        previewImage.src = src;
+        previewName.textContent = file.name;
+        previewSize.textContent = formatBytes(file.size);
+        uploadInner.style.display = 'none';
+        uploadPreview.style.display = 'block';
+        uploadActions.style.display = 'flex';
+        analyzeBtn.disabled = !PREDICT_URL;
+      } catch {
+        if (revision === selectionRevision && !isAnalyzing)
+          toast('Could not read that image. Choose another photo.');
+      }
+    }
+
+    input.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) handleFile(file);
+    });
+
+    ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('is-dragging'); }));
+    ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('is-dragging'); }));
+    zone.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]); });
+
+    // Clear button
+    clearBtn.addEventListener('click', () => {
+      if (!isAnalyzing) resetSelection();
     });
 
     // Retry button
     retryBtn.addEventListener('click', () => {
       uploadError.style.display = 'none';
-      if (selectedFile) runPrediction();
+      if (selectedFile && !isAnalyzing) runPrediction();
     });
 
     // Analyze button
@@ -859,6 +847,8 @@
 
     // ── Run Prediction ──
     async function runPrediction() {
+      if (!PREDICT_URL || !selectedFile || isAnalyzing) return;
+      const analysisFile = selectedFile;
       isAnalyzing = true;
       analyzeBtn.disabled = true;
       uploadActions.style.display = 'none';
@@ -877,7 +867,7 @@
 
       try {
         const formData = new FormData();
-        formData.append('file', selectedFile);
+        formData.append('file', analysisFile);
 
         const res = await fetch(PREDICT_URL, { method: 'POST', body: formData });
 
@@ -889,44 +879,73 @@
           throw new Error(errData.detail || 'Server error: ' + res.status);
         }
 
-        let data = await res.json();
+        const invalidResult = () => new Error('Model result unavailable: invalid classification response.');
+        let data;
+        try { data = await res.json(); }
+        catch { throw invalidResult(); }
+        const validScore = score => typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 1;
+        const labelName = label => label.replace(/[_\s]+/g, ' ').trim();
+        const validClass = label => typeof label === 'string' && label.length <= 200 && Boolean(labelName(label));
+        const ranked = data?.top_3_predictions;
+        if (!validClass(data?.predicted_class) || !validScore(data.confidence) ||
+            !Array.isArray(ranked) || ranked.length < 1 || ranked.length > 3) throw invalidResult();
+        const names = new Set();
+        let mass = 0;
+        for (const [index, item] of ranked.entries()) {
+          if (!validClass(item?.class) || !validScore(item.confidence)) throw invalidResult();
+          const label = labelName(item.class);
+          if (names.has(label) || (index && item.confidence > ranked[index - 1].confidence)) throw invalidResult();
+          names.add(label);
+          mass += item.confidence;
+        }
+        // A ranked response must agree with the leading class and score.
+        // Match the backend's full-distribution tolerance for partial score mass.
+        if (mass > 1.00011 + 1e-12 || ranked[0].class !== data.predicted_class ||
+            ranked[0].confidence !== data.confidence) throw invalidResult();
         lastPrediction = data;
 
-        // ── Hybrid Detection: Puter.js Vision Fallback ──
-        if (data.confidence < 0.40 && window.AgriShieldAI) {
-          detectionSource = 'vision_puter';
-          toast('Low confidence from ML model. Switching to AI Vision analysis…');
-
-          try {
-            // Convert file to base64 data URL for vision AI
-            const base64 = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.readAsDataURL(selectedFile);
-              reader.onload = () => resolve(reader.result);
-              reader.onerror = reject;
-            });
-
-            const visionResult = await window.AgriShieldAI.analyzeImageWithVisionAI(base64);
-            if (visionResult && visionResult.source !== 'failed') {
-              data = {
-                predicted_class: (visionResult.crop || 'Unknown') + '___' + (visionResult.disease || 'Unknown').replace(/\s+/g, '_'),
-                confidence: typeof visionResult.confidence === 'number' ? visionResult.confidence : 0.70,
-                top_3_predictions: [
-                  { class: (visionResult.crop || 'Unknown') + '___' + (visionResult.disease || 'Unknown').replace(/\s+/g, '_'), confidence: visionResult.confidence || 0.70 },
-                  { class: 'AI_Vision_Analysis', confidence: 0.0 },
-                  { class: 'ML_Model_Inconclusive', confidence: data.confidence }
-                ],
-                vision_data: visionResult,
-                source: visionResult.source
-              };
-              lastPrediction = data;
-              detectionSource = visionResult.source;
-            }
-          } catch (visionErr) {
-            console.error('[AgriShield] Puter Vision fallback failed:', visionErr);
-            toast('AI Vision fallback failed. Using ML result.');
-            detectionSource = 'ml';
+        // A low score is inconclusive. Never substitute a generated label or
+        // self-reported AI confidence for the actual model result.
+        if (data.confidence < 0.40) {
+          let message = 'The crop model is inconclusive (' + (data.confidence * 100).toFixed(3) +
+            '% top candidate). Upload a clearer photo or seek expert identification.';
+          lastPrediction = null;
+          lastAdvisory = null;
+          updateChatContext(null);
+          if (window.AgriShield) {
+            window.AgriShield.detectedDisease = null;
+            window.AgriShield.detectedCrop = null;
+            window.AgriShield.detectedConfidence = null;
+            window.AgriShield.detectionSource = 'ml_inconclusive';
           }
+          if (window.AgriShieldAI &&
+              window.confirm('The crop model is inconclusive. Send this photo to the external AI Vision service (Puter) for an unverified second opinion?')) {
+            try {
+              const base64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(analysisFile);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+              });
+              const suggestion = await window.AgriShieldAI.analyzeImageWithVisionAI(base64);
+              if (suggestion && suggestion.source === 'vision_puter' &&
+                  typeof suggestion.crop === 'string' && typeof suggestion.disease === 'string') {
+                message += ' Unverified AI suggestion: ' + suggestion.crop + ' / ' + suggestion.disease +
+                  '. This is not a diagnosis or a measured confidence score.';
+              } else {
+                message += ' The AI Vision second opinion was unavailable.';
+              }
+            } catch {
+              message += ' The AI Vision second opinion was unavailable.';
+            }
+          }
+          // Existing error/status surface, no generated diagnosis or treatment cards.
+          uploadLoading.style.display = 'none';
+          uploadActions.style.display = 'flex';
+          progressFill.style.width = '0%';
+          errorMessage.textContent = message;
+          uploadError.style.display = 'block';
+          return;
         }
 
         await new Promise(r => setTimeout(r, 400));
@@ -946,9 +965,8 @@
           window.AgriShield.detectionSource = detectionSource;
         }
 
-        // Trigger AI advisory
-        generateAdvisory(data);
-
+        // Structured AI advice is optional; the treatment page has a request button.
+        // A model score never starts treatment or establishes recovery.
         // Update chat context
         updateChatContext(data);
 
@@ -987,8 +1005,11 @@
     riskChartWrap.style.display = 'none';
     chartLegend.style.display = 'none';
     confDisplay.style.display = 'flex';
-    riskSubtitle.textContent = 'Disease detection confidence from uploaded image.';
-    riskChip.textContent = 'Result';
+    const overviewExample = doc.getElementById('overviewRiskExample');
+    if (overviewExample) overviewExample.hidden = true;
+    doc.getElementById('riskHeading').textContent = 'Crop image model result';
+    riskSubtitle.textContent = 'Model score from the uploaded image; not a diagnosis, severity or field-risk estimate.';
+    riskChip.textContent = 'Model output';
 
     // Animate gauge
     const totalLen = 326;
@@ -996,8 +1017,8 @@
     confArc.style.transition = 'stroke-dasharray 1.2s ease';
     confArc.setAttribute('stroke-dasharray', arcLen + ' ' + totalLen);
 
-    // Animate percentage
-    animateValue(confPercentEl, 0, confPercent, 1000, v => v + '%');
+    // Display the measured model output directly; no stale animation callbacks.
+    confPercentEl.textContent = (confidence * 100).toFixed(1) + '%';
 
     // Disease name
     confDisease.textContent = predicted_class.replace(/_+/g, ' ');
@@ -1020,13 +1041,9 @@
     }
     sourceBadge.style.display = 'inline-flex';
 
-    // Risk badge
-    let riskClass, riskText;
-    if (confPercent >= 85) { riskClass = 'low'; riskText = 'Low Risk'; }
-    else if (confPercent >= 60) { riskClass = 'medium'; riskText = 'Moderate Risk'; }
-    else { riskClass = 'high'; riskText = 'High Risk'; }
-    confRiskBadge.className = 'risk-badge ' + riskClass;
-    confRiskBadge.textContent = riskText;
+    // Classifier output is not calibrated field risk.
+    confRiskBadge.className = 'risk-badge';
+    confRiskBadge.textContent = 'Not assessed';
 
     // 2️⃣ Plant Health Card
     const healthCard = doc.getElementById('plantHealthCard');
@@ -1037,16 +1054,16 @@
 
     if (healthy) {
       healthCard.classList.remove('disease');
-      healthIcon.textContent = '✅';
-      healthLabel.textContent = 'Healthy';
-      healthLabel.className = 'health-label healthy';
-      healthExplanation.textContent = `Your ${plantData.displayName} plant looks healthy! Continue with regular care and monitoring.`;
+      healthIcon.textContent = '🔎';
+      healthLabel.textContent = 'Healthy-class candidate';
+      healthLabel.className = 'health-label';
+      healthExplanation.textContent = `The model's leading candidate is a healthy ${plantData.displayName} class (model score ${(confidence * 100).toFixed(1)}%). This does not rule out disease or establish overall crop health. Check the plant and surrounding crop.`;
     } else {
-      healthCard.classList.add('disease');
-      healthIcon.textContent = '⚠️';
-      healthLabel.textContent = 'Disease Detected';
-      healthLabel.className = 'health-label diseased';
-      healthExplanation.textContent = `${predicted_class.replace(/_+/g, ' ')} detected with ${confPercent}% confidence. See AI advisory for treatment recommendations.`;
+      healthCard.classList.remove('disease');
+      healthIcon.textContent = '🔎';
+      healthLabel.textContent = 'Disease-class candidate';
+      healthLabel.className = 'health-label';
+      healthExplanation.textContent = `Leading model candidate: ${predicted_class.replace(/_+/g, ' ')} (model score ${(confidence * 100).toFixed(1)}%). A model score is not a confirmed diagnosis. Compare the alternatives and seek expert identification before treatment.`;
     }
 
     // 3️⃣ Top 3 Predictions
@@ -1057,46 +1074,34 @@
     top_3_predictions.forEach((item, i) => {
       const el = doc.createElement('div');
       el.className = 'top3-item';
-      el.innerHTML = `<span class="top3-rank">${i + 1}</span><span class="top3-class">${item.class.replace(/_+/g, ' ')}</span><span class="top3-conf">${(item.confidence * 100).toFixed(1)}%</span>`;
+      for (const [className, value] of [
+        ['top3-rank', i + 1],
+        ['top3-class', item.class.replace(/_+/g, ' ')],
+        ['top3-conf', (item.confidence * 100).toFixed(1) + '%']
+      ]) {
+        const span = doc.createElement('span');
+        span.className = className;
+        span.textContent = value;
+        el.appendChild(span);
+      }
       top3List.appendChild(el);
     });
 
-    // 4️⃣ Disease Severity Intelligence (4-tier)
-    const severityCard = doc.getElementById('severityCard');
-    const severityFill = doc.getElementById('severityFill');
-    const severityBadge = doc.getElementById('severityBadge');
-    const severityIcon = doc.getElementById('severityIcon');
-    const severityText = doc.getElementById('severityText');
-    const severityExplanation = doc.getElementById('severityExplanation');
-    severityCard.style.display = 'flex';
-
-    let sevLevel, sevClass, sevIconStr, sevColor, sevWidth, sevExpl;
-    if (healthy || confidence < 0.40) {
-      sevLevel = 'LOW'; sevClass = 'sev-low'; sevIconStr = '🟢'; sevColor = '#4FB286'; sevWidth = 15;
-      sevExpl = 'Disease risk is minimal. Continue regular monitoring and preventive care.';
-    } else if (confidence < 0.65) {
-      sevLevel = 'MODERATE'; sevClass = 'sev-moderate'; sevIconStr = '🟡'; sevColor = '#F59E0B'; sevWidth = 42;
-      sevExpl = 'Moderate disease pressure detected. Begin preventive treatment promptly.';
-    } else if (confidence < 0.85) {
-      sevLevel = 'HIGH'; sevClass = 'sev-high'; sevIconStr = '🟠'; sevColor = '#EA580C'; sevWidth = 72;
-      sevExpl = 'High disease severity. Immediate treatment action is recommended.';
-    } else {
-      sevLevel = 'CRITICAL'; sevClass = 'sev-critical'; sevIconStr = '🔴'; sevColor = '#DC2626'; sevWidth = 95;
-      sevExpl = 'Critical disease level. Urgent intervention required to prevent crop loss.';
-    }
-    severityBadge.className = 'severity-level-badge ' + sevClass;
-    severityIcon.textContent = sevIconStr;
-    severityText.textContent = sevLevel;
-    severityExplanation.textContent = sevExpl;
-    setTimeout(() => {
-      severityFill.style.width = sevWidth + '%';
-      severityFill.style.background = sevColor;
-    }, 100);
+    // Severity requires observations of affected area and progression, not classifier score.
+    doc.getElementById('severityCard').style.display = 'flex';
+    doc.getElementById('severityBadge').className = 'severity-level-badge';
+    doc.getElementById('severityIcon').textContent = '—';
+    doc.getElementById('severityText').textContent = 'NOT ASSESSED';
+    doc.getElementById('severityExplanation').textContent =
+      'This image classifier does not measure affected area, disease pressure, or progression. Assess symptoms on the plant and seek local expert guidance.';
 
     // 5️⃣ Plant Profile
     const profileCard = doc.getElementById('plantProfileCard');
     profileCard.style.display = 'flex';
     doc.getElementById('pfName').textContent = plantData.displayName;
+    doc.getElementById('plantReferenceStatus').textContent = plantData.referenceAvailable ?
+      'Bundled general reference for this unconfirmed crop candidate; not a field measurement or verified growing recommendation.' :
+      'No bundled crop reference matches this model candidate. Crop identity is unconfirmed; growing conditions and threats are unavailable.';
     doc.getElementById('pfSciName').textContent = plantData.sciName;
     doc.getElementById('pfCommon').textContent = plantData.common;
     doc.getElementById('pfGenus').textContent = plantData.genus;
@@ -1144,25 +1149,14 @@
       similarGrid.appendChild(item);
     });
 
-    // 🔟 Update Field Risk Table — add prediction as first row
-    const tbody = doc.getElementById('fieldRiskBody');
-    if (tbody) {
-      const firstRow = tbody.querySelector('tr:first-child');
-      if (firstRow) {
-        const cells = firstRow.querySelectorAll('td');
-        if (cells.length >= 4) {
-          cells[0].textContent = 'Uploaded Crop';
-          cells[1].textContent = plantData.displayName;
-          cells[2].innerHTML = `<span class="risk-badge ${riskClass}">${confidence.toFixed(2)}</span>`;
-          cells[3].textContent = healthy ? 'Healthy' : predicted_class.replace(/_+/g, ' ');
-        }
-      }
-    }
-
-    // 1️⃣1️⃣ Show Treatment, Recovery, Fertilizer cards (content filled by AI)
+    // Keep the field-risk panel separate; a classifier score is not a field risk.
+    // Preserve treatment/recovery/fertilizer panels with honest, case-independent guidance.
     doc.getElementById('treatmentCard').style.display = 'flex';
     doc.getElementById('recoveryCard').style.display = 'flex';
     doc.getElementById('fertilizerCard').style.display = 'flex';
+    generateTreatmentPlan(data);
+    generateRecoveryTimeline(data);
+    _applyFertilizerFallback();
 
     // Hide empty state placeholders now that we have data
     const plantEmpty = doc.getElementById('plantEmptyState');
@@ -1171,30 +1165,38 @@
     if (treatmentEmpty) treatmentEmpty.style.display = 'none';
 
     // 🔊 Announce detection result in the current UI language
-    announceDetectionResult(predicted_class, confidence);
+    announceDetectionResult(data);
   }
 
-  function announceDetectionResult(predictedClass, confidence) {
-    if (!predictedClass) return;
-    const plantName = extractPlantName(predictedClass);
-    const diseaseText = predictedClass.replace(/_+/g, ' ');
-    const confPercent = Math.round((confidence || 0) * 100);
-
+  function announceDetectionResult(data) {
+    if (!data?.predicted_class) return;
+    const candidate = data.predicted_class.replace(/_+/g, ' ');
+    const score = (data.confidence * 100).toFixed(1);
     const messages = {
-      en: `${plantName} detected with ${diseaseText} at ${confPercent}% confidence.`,
-      hi: `${plantName} में ${diseaseText} ${confPercent}% विश्वास के साथ पता चला।`,
-      te: `${plantName} పంటలో ${diseaseText} ${confPercent}% విశ్వసనీయతతో గుర్తించబడింది.`,
-      ta: `${plantName} பயிரில் ${diseaseText} ${confPercent}% நம்பகத்தன்மையுடன் கண்டறியப்பட்டது.`,
-      kn: `${plantName} ಬೆಳೆಯಲ್ಲಿ ${diseaseText} ${confPercent}% ವಿಶ್ವಾಸದೊಂದಿಗೆ ಪತ್ತೆಯಾಗಿದೆ.`,
-      mr: `${plantName} पिकात ${diseaseText} ${confPercent}% विश्वासार्हतेसह आढळले.`,
+      en: `Model candidate: ${candidate}. Model score ${score} percent. Not a confirmed diagnosis.`,
+      hi: `मॉडल का संभावित वर्ग: ${candidate}। स्कोर ${score} प्रतिशत। यह पक्का निदान नहीं है।`,
+      te: `మోడల్ సూచించిన వర్గం: ${candidate}. స్కోరు ${score} శాతం. ఇది నిర్ధారిత నిర్ధారణ కాదు.`,
+      ta: `மாதிரி பரிந்துரைத்த வகை: ${candidate}. மதிப்பெண் ${score} சதவீதம். இது உறுதியான நோயறிதல் அல்ல.`,
+      kn: `ಮಾದರಿಯ ಸೂಚಿಸಿದ ವರ್ಗ: ${candidate}. ಅಂಕ ${score} ಶೇಕಡಾ. ಇದು ದೃಢಪಟ್ಟ ರೋಗನಿರ್ಣಯವಲ್ಲ.`,
+      mr: `मॉडेलचा संभाव्य वर्ग: ${candidate}. स्कोअर ${score} टक्के. हे खात्रीशीर निदान नाही.`,
     };
-
     const msg = messages[currentLang] || messages.en;
     const label = LANGUAGE_CONFIG[currentLang]?.label || 'English';
-    setTimeout(() => speakAI(msg, label), 1000);
+    setTimeout(() => { if (lastPrediction === data) speakAI(msg, label); }, 1000);
   }
 
   function hideResultCards() {
+    lastPrediction = null;
+    lastAdvisory = null;
+    _advisoryPending = false;
+    _fertilizerPending = false;
+    updateChatContext(null);
+    if (window.AgriShield) {
+      window.AgriShield.detectedDisease = null;
+      window.AgriShield.detectedCrop = null;
+      window.AgriShield.detectedConfidence = null;
+      window.AgriShield.detectionSource = null;
+    }
     const ids = ['plantHealthCard', 'topPredCard', 'severityCard', 'plantProfileCard', 'envCard', 'pestsCard', 'advisoryCard', 'usesCard', 'treatmentCard', 'recoveryCard', 'fertilizerCard'];
     ids.forEach(id => { const el = doc.getElementById(id); if (el) el.style.display = 'none'; });
     // Restore empty state placeholders
@@ -1209,6 +1211,14 @@
     if (confDisplay) confDisplay.style.display = 'none';
     if (riskChartWrap) riskChartWrap.style.display = 'block';
     if (chartLegend) chartLegend.style.display = 'flex';
+    const overviewExample = doc.getElementById('overviewRiskExample');
+    if (overviewExample) { overviewExample.hidden = false; overviewExample.open = false; }
+    const riskHeading = doc.getElementById('riskHeading');
+    const riskSubtitle = doc.getElementById('riskSubtitle');
+    const riskChip = doc.getElementById('riskChip');
+    if (riskHeading) riskHeading.textContent = 'Illustrative field risk trend';
+    if (riskSubtitle) riskSubtitle.textContent = 'Example data only; not a measured field-risk trend.';
+    if (riskChip) riskChip.textContent = 'Example';
     // Reset advisory
     resetAdvisory();
     resetTreatment();
@@ -1246,6 +1256,10 @@
     const fb = doc.getElementById('fertilizerBody');
     if (fl) fl.style.display = 'none';
     if (fb) fb.style.display = 'flex';
+    const row = doc.getElementById('fertRecoveryRow');
+    const detail = doc.getElementById('fertRecoveryHelp');
+    if (row) row.style.display = 'none';
+    if (detail) { detail.textContent = '—'; detail.style.display = 'none'; }
   }
 
   function animateValue(el, start, end, duration, formatter) {
@@ -1262,6 +1276,7 @@
 
   /* ─── AI Helper: Gemini backend with Smart Caching ─── */
   async function callAdvisoryAI(payload) {
+    if (!AI_BASE) throw new Error('Optional AI service not configured.');
     // Use the cached Gemini Advisory service if available
     if (window.GeminiAdvisory && typeof window.GeminiAdvisory.getAdvisory === 'function') {
       const advisory = await window.GeminiAdvisory.getAdvisory(
@@ -1288,7 +1303,7 @@
 
     // Fallback: direct API call
     const res = await fetch(AI_BASE + '/advisory', {
-      method: 'POST',
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
@@ -1300,6 +1315,7 @@
   }
 
   async function callChatAI(payload) {
+    if (!AI_BASE) throw new Error('Optional AI service not configured.');
     // Use the ChatbotService if available
     if (window.ChatbotService && typeof window.ChatbotService.sendChatMessage === 'function') {
       const response = await window.ChatbotService.sendChatMessage(
@@ -1317,7 +1333,7 @@
 
     // Fallback: direct API call
     const res = await fetch(AI_BASE + '/chat', {
-      method: 'POST',
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
@@ -1330,14 +1346,13 @@
 
   /* ─── Generate AI Advisory (Feature 1: Fixed + Enhanced) ─── */
   let _advisoryPending = false;
-  let _lastAdvisoryDisease = null;
   async function generateAdvisory(data) {
     const { predicted_class, confidence } = data;
 
     // Debounce: skip if already running for the same disease
-    if (_advisoryPending && _lastAdvisoryDisease === predicted_class) return;
-    _advisoryPending = true;
-    _lastAdvisoryDisease = predicted_class;
+    if (lastPrediction !== data || _advisoryPending || lastAdvisory) return;
+    const request = {};
+    _advisoryPending = request;
 
     const plantData = getPlantData(predicted_class);
     const ph = doc.getElementById('advisoryPlaceholder');
@@ -1354,10 +1369,13 @@
 
     // Safety timeout for advisory loading
     const safetyTimer = setTimeout(() => {
+      if (lastPrediction !== data || _advisoryPending !== request) return;
       console.warn('[AgriShield] Advisory safety timeout reached');
       if (ld) ld.style.display = 'none';
       if (er) er.style.display = 'block';
       _advisoryPending = false;
+      // The late provider response cannot revive timed-out advice.
+      ph.style.display = 'block';
     }, 20000);
 
     try {
@@ -1378,6 +1396,8 @@
         : () => callAdvisoryAI(aiPayload);
 
       const ai = await safeCall();
+      clearTimeout(safetyTimer);
+      if (lastPrediction !== data || _advisoryPending !== request) return;
       if (!ai) throw new Error('Advisory returned null');
       lastAdvisory = ai;
 
@@ -1395,283 +1415,383 @@
       if (ai.recovery) sections.push('### Recovery Timeline\n' + ai.recovery);
       if (ai.fertilizer) sections.push('### Recommended Fertilizer\n' + ai.fertilizer);
 
-      const advisoryMarkdown = sections.length ? sections.join('\n\n') : (ai.advisory_markdown || 'AI advisory could not be generated.');
+      const advisoryMarkdown = '### Unverified AI suggestions\nThese suggestions are based on a model candidate, not a confirmed diagnosis, field inspection, or measured severity. Confirm with a local agricultural specialist before applying any treatment or fertilizer.\n\n' +
+        (sections.length ? sections.join('\n\n') : (ai.advisory_markdown || 'AI advisory could not be generated.'));
       ct.innerHTML = renderMarkdown(advisoryMarkdown);
       ct.style.display = 'block';
       ac.style.display = 'flex';
     } catch (err) {
+      if (lastPrediction !== data || _advisoryPending !== request) { clearTimeout(safetyTimer); return; }
       console.error('AI Advisory failed:', err);
       clearTimeout(safetyTimer);
       ld.style.display = 'none';
       if (er) {
         er.style.display = 'block';
       }
+      ph.style.display = 'block';
     } finally {
-      _advisoryPending = false;
+      if (_advisoryPending === request) _advisoryPending = false;
     }
 
-    // Also populate Treatment Plan, Recovery Timeline, and Fertilizer panels
+    if (lastPrediction !== data) return;
+    // Only explicit AI advice can update the unverified note panels.
     generateTreatmentPlan(data);
-    generateRecoveryTimeline(data);
-    generateFertilizerPlan(data);
+    if (lastAdvisory) generateFertilizerPlan(data);
   }
 
-  /* ─── Feature 3: Treatment Recommendation Engine ─── */
-  async function generateTreatmentPlan(data) {
-    const treatBody = doc.getElementById('treatmentBody');
-    const treatLoading = doc.getElementById('treatmentLoading');
+  /* ─── Treatment guidance: never infer a treatment from a classifier score ─── */
+  function generateTreatmentPlan(data) {
+    if (lastPrediction !== data) return;
+    const src = lastAdvisory || {};
+    const suggestion = (value, fallback) => typeof value === 'string' && value.trim()
+      ? 'Unverified AI suggestion: ' + value
+      : fallback;
+    doc.getElementById('treatmentLoading').style.display = 'none';
+    doc.getElementById('treatmentBody').style.display = 'flex';
+    doc.getElementById('treatImmediate').textContent = suggestion(src.immediate, 'Confirm the crop and symptoms with a local agricultural specialist before treating.');
+    doc.getElementById('treatOrganic').textContent = suggestion(src.organic, 'Not assessed for this crop.');
+    doc.getElementById('treatChemical').textContent = suggestion(src.chemical, 'Not assessed. Confirm the diagnosis and locally approved product label before use.');
+    doc.getElementById('treatPrevention').textContent = suggestion(src.prevention, 'Inspect affected and surrounding plants; record symptom changes.');
+    doc.getElementById('treatRecovery').textContent = 'Not estimated. Recovery depends on the confirmed cause, extent, growing conditions and response to care.';
+  }
 
-    treatBody.style.display = 'none';
-    treatLoading.style.display = 'block';
-
-    try {
-      const src = lastAdvisory || {};
-      treatLoading.style.display = 'none';
-      treatBody.style.display = 'flex';
-      doc.getElementById('treatImmediate').textContent = src.immediate || 'Apply appropriate fungicide/bactericide treatment immediately.';
-      doc.getElementById('treatOrganic').textContent = src.organic || 'Use neem oil spray or garlic + chili extract solution.';
-      doc.getElementById('treatChemical').textContent = src.chemical || 'Consult local agricultural extension for specific chemical recommendations.';
-      doc.getElementById('treatPrevention').textContent = src.prevention || 'Maintain proper spacing, avoid overhead watering, ensure good airflow.';
-      doc.getElementById('treatRecovery').textContent = src.recovery || '7–14 days with proper treatment.';
-    } catch (err) {
-      console.error('Treatment plan failed:', err);
-      treatLoading.style.display = 'none';
-      treatBody.style.display = 'flex';
+  /* ─── Recovery follow-up, not a predicted timeline ─── */
+  function generateRecoveryTimeline(data) {
+    if (lastPrediction !== data) return;
+    doc.getElementById('recoveryDays').textContent = 'Not estimated';
+    doc.getElementById('timelineDetection').textContent =
+      'Model candidate: ' + data.predicted_class.replace(/_+/g, ' ') + ' (unconfirmed)';
+    doc.getElementById('timelineTreatment').textContent = 'Verify symptoms and seek case-specific advice.';
+    doc.getElementById('timelineRecovery').textContent = 'Monitor changes after any confirmed care; no recovery date can be predicted here.';
+    // No treatment or recovery step is automatically marked active/completed.
+    for (const id of ['timelineStep2', 'timelineStep3']) {
+      doc.getElementById(id).classList.remove('active', 'completed');
     }
   }
 
-  /* ─── Feature 5: Crop Recovery Timeline ─── */
-  async function generateRecoveryTimeline(data) {
-    const { predicted_class, confidence } = data;
-    const plantData = getPlantData(predicted_class);
-    const healthy = isHealthy(predicted_class);
+  /* ─── Weather outlook: explicit, bounded provider request ─── */
+  const WEATHER_FORECAST_URL = 'https://api.openweathermap.org/data/2.5/forecast';
+  const WEATHER_MAX_INTERVALS = 40;
+  const WEATHER_MAX_RESPONSE_BYTES = 1024 * 1024;
+  // Local display lifetime, not a provider update cadence or measurement timestamp.
+  const WEATHER_DISPLAY_TTL_MS = 30 * 60 * 1000;
 
-    const recoveryDays = doc.getElementById('recoveryDays');
-    const timelineDetection = doc.getElementById('timelineDetection');
-    const timelineTreatment = doc.getElementById('timelineTreatment');
-    const timelineRecovery = doc.getElementById('timelineRecovery');
-    const step2 = doc.getElementById('timelineStep2');
-    const step3 = doc.getElementById('timelineStep3');
-
-    if (healthy) {
-      recoveryDays.textContent = 'N/A';
-      timelineDetection.textContent = `${plantData.displayName} identified as healthy`;
-      timelineTreatment.textContent = 'No treatment needed';
-      timelineRecovery.textContent = 'Plant is in good health';
-      step2.classList.add('completed');
-      step3.classList.add('completed');
-    } else {
-      // Estimate recovery based on confidence
-      let minDays, maxDays;
-      if (confidence >= 0.85) { minDays = 14; maxDays = 21; }
-      else if (confidence >= 0.65) { minDays = 10; maxDays = 14; }
-      else if (confidence >= 0.40) { minDays = 7; maxDays = 10; }
-      else { minDays = 5; maxDays = 7; }
-
-      recoveryDays.textContent = `${minDays} – ${maxDays} days`;
-      timelineDetection.textContent = `${predicted_class.replace(/_+/g, ' ')} detected on ${new Date().toLocaleDateString()}`;
-      timelineTreatment.textContent = 'Begin recommended treatment immediately';
-      timelineRecovery.textContent = `Full recovery expected within ${maxDays} days`;
-
-      // Animate timeline steps
-      setTimeout(() => step2.classList.add('active'), 600);
-      setTimeout(() => step3.classList.add('active'), 1200);
+  async function readWeatherPayload(response) {
+    const mediaType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const declaredLength = Number(response.headers.get('content-length'));
+    if (!response.ok || mediaType !== 'application/json' || declaredLength > WEATHER_MAX_RESPONSE_BYTES || !response.body) {
+      if (response.body) { try { await response.body.cancel(); } catch { /* already closed */ } }
+      throw new Error('Forecast unavailable');
     }
-  }
-
-  /* ─── Feature 8: AI Crop Risk Forecast (7-Day) ─── */
-  async function initCropRiskForecast() {
-    const forecastCard = doc.getElementById('cropRiskForecastCard');
-    if (!forecastCard) return;
-    forecastCard.style.display = 'flex';
-
-    // Fetch 7-day weather data from OpenWeatherMap (or simulate if no API key)
-    let weatherData;
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8', {fatal:true});
+    let length = 0, json = '', done = false;
     try {
-      // Try OpenWeatherMap API (user can set their own key)
-      const OWM_KEY = localStorage.getItem('owm_api_key') || '';
-      if (OWM_KEY) {
-        const lat = localStorage.getItem('farm_lat') || '17.3850';
-        const lon = localStorage.getItem('farm_lon') || '78.4867';
-        const weatherRes = await fetch(`https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${OWM_KEY}&units=metric&cnt=56`);
-        if (weatherRes.ok) {
-          const weatherJson = await weatherRes.json();
-          // Group by day (take one reading per day)
-          const dailyMap = {};
-          weatherJson.list.forEach(item => {
-            const day = item.dt_txt.split(' ')[0];
-            if (!dailyMap[day]) {
-              dailyMap[day] = {
-                temp: item.main.temp,
-                humidity: item.main.humidity,
-                rainfall: (item.rain && item.rain['3h']) || 0,
-                windSpeed: item.wind.speed * 3.6 // m/s to km/h
-              };
-            }
-          });
-          weatherData = Object.values(dailyMap).slice(0, 7);
-        }
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) { done = true; break; }
+        length += chunk.value.byteLength;
+        if (length > WEATHER_MAX_RESPONSE_BYTES) throw new Error('Forecast response exceeds limit');
+        json += decoder.decode(chunk.value, {stream:true});
       }
-    } catch { /* fallback */ }
+      json += decoder.decode();
+      return JSON.parse(json);
+    } finally {
+      if (!done) { try { await reader.cancel(); } catch { /* already closed */ } }
+      reader.releaseLock();
+    }
+  }
 
-    // Fallback: simulated weather
-    if (!weatherData || weatherData.length < 7) {
-      weatherData = [
-        { temp: 28, humidity: 65, rainfall: 2, windSpeed: 12 },
-        { temp: 30, humidity: 72, rainfall: 8, windSpeed: 10 },
-        { temp: 27, humidity: 78, rainfall: 15, windSpeed: 8 },
-        { temp: 26, humidity: 82, rainfall: 20, windSpeed: 15 },
-        { temp: 29, humidity: 68, rainfall: 5, windSpeed: 11 },
-        { temp: 31, humidity: 55, rainfall: 0, windSpeed: 18 },
-        { temp: 28, humidity: 60, rainfall: 3, windSpeed: 14 }
-      ];
+  function weatherCoordinate(value, minimum, maximum) {
+    if (typeof value === 'string' && !value.trim()) return null;
+    const number = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
+    return Number.isFinite(number) && number >= minimum && number <= maximum ? number : null;
+  }
+
+  function validateWeatherForecast(payload, now = Date.now()) {
+    if (!payload || String(payload.cod) !== '200' || !Array.isArray(payload.list) ||
+        payload.list.length < 1 || payload.list.length > WEATHER_MAX_INTERVALS) {
+      throw new Error('Invalid forecast response');
+    }
+    let previous = 0;
+    return payload.list.map(item => {
+      // The documented 5-day endpoint returns 3-hour UTC forecast intervals.
+      const ms = item?.dt * 1000;
+      const temp = item?.main?.temp, humidity = item?.main?.humidity, wind = item?.wind?.speed;
+      if (!Number.isSafeInteger(item?.dt) || ms <= previous || ms < now - 10800000 || ms > now + 6 * 86400000 ||
+          !Number.isFinite(temp) || temp < -100 || temp > 100 ||
+          !Number.isFinite(humidity) || humidity < 0 || humidity > 100 ||
+          !Number.isFinite(wind) || wind < 0 || wind > 200) {
+        throw new Error('Invalid forecast interval');
+      }
+      const rainMm = item.rain === undefined ? null : item.rain?.['3h'];
+      if (rainMm !== null && (!Number.isFinite(rainMm) || rainMm < 0 || rainMm > 1000000)) {
+        throw new Error('Invalid precipitation interval');
+      }
+      previous = ms;
+      return { timeUtc: new Date(ms).toISOString(), tempC: temp, humidityPercent: humidity,
+        rainMm3h: rainMm, windKmh: wind * 3.6 };
+    });
+  }
+
+  // Original heuristic conditions, re-expressed as illustrative flags only.
+  // They are not calibrated crop-specific disease or loss probabilities.
+  function weatherScreeningNotes(row) {
+    const notes = [];
+    if (row.humidityPercent > 70 && row.tempC >= 20 && row.tempC <= 30) notes.push('Humidity >70% with 20–30°C');
+    if (row.rainMm3h !== null && row.rainMm3h > 15) notes.push('Rain >15 mm / 3h');
+    else if (row.rainMm3h !== null && row.rainMm3h > 8) notes.push('Rain >8 mm / 3h');
+    if (row.tempC > 35 && row.humidityPercent < 30) notes.push('Temperature >35°C and humidity <30%');
+    if (row.windKmh > 30) notes.push('Wind >30 km/h');
+    return notes;
+  }
+
+  function initCropRiskForecast() {
+    const form = doc.getElementById('weatherForecastForm');
+    if (!form) return;
+    const lat = doc.getElementById('forecastLatitude');
+    const lon = doc.getElementById('forecastLongitude');
+    const status = doc.getElementById('forecastStatus');
+    const body = doc.getElementById('forecastBody');
+    const info = doc.getElementById('forecastExplanation');
+    const submit = doc.getElementById('fetchWeatherForecastBtn');
+    const saved = doc.getElementById('useSavedForecastLocationBtn');
+    const ask = doc.getElementById('requestForecastSummaryBtn');
+    let generation = 0, active = null, rows = null, expiresAt = null, expiryTimer = null;
+
+    function clearResult(message = 'No forecast loaded. Choose a location and request the configured provider.') {
+      generation++;
+      if (active) active.abort();
+      active = null;
+      rows = null;
+      expiresAt = null;
+      if (expiryTimer !== null) clearTimeout(expiryTimer);
+      expiryTimer = null;
+      body.replaceChildren();
+      body.removeAttribute('tabindex');
+      info.textContent = '';
+      info.style.display = 'none';
+      ask.hidden = true;
+      ask.disabled = false;
+      submit.disabled = false;
+      lat.removeAttribute('aria-invalid');
+      lon.removeAttribute('aria-invalid');
+      status.textContent = message;
     }
 
-    // Local risk score calculation (no AI call needed for the chart)
-    const forecast = weatherData.map((d, i) => {
-      let score = 0;
-      const threats = [];
-      // Fungal risk: high humidity + moderate temp
-      if (d.humidity > 70 && d.temp >= 20 && d.temp <= 30) { score += 0.35; threats.push('Fungal disease risk'); }
-      // Leaf disease: heavy rainfall
-      if (d.rainfall > 15) { score += 0.30; threats.push('Leaf disease risk'); }
-      else if (d.rainfall > 8) { score += 0.15; threats.push('Moderate rain'); }
-      // Pest risk: hot + dry
-      if (d.temp > 35 && d.humidity < 30) { score += 0.25; threats.push('Pest risk'); }
-      // Wind damage
-      if (d.windSpeed > 30) { score += 0.15; threats.push('Wind damage risk'); }
-      // Base risk
-      score = Math.min(1, score + 0.1);
-      let risk;
-      if (score < 0.3) risk = 'Low';
-      else if (score < 0.55) risk = 'Moderate';
-      else if (score < 0.75) risk = 'High';
-      else risk = 'Critical';
-      return { day: i + 1, risk, score: parseFloat(score.toFixed(2)), threats, weather: d };
+    function expireSnapshot() {
+      if (rows && (expiresAt === null || Date.now() >= expiresAt)) {
+        clearResult('Forecast display expired. Request a fresh provider forecast; no example values substituted.');
+        return true;
+      }
+      return false;
+    }
+
+    function cell(label, value) {
+      const el = doc.createElement('div');
+      const caption = doc.createElement('span');
+      caption.className = 'weather-reading-label';
+      caption.textContent = label;
+      const data = doc.createElement('strong');
+      data.textContent = value;
+      el.append(caption, data);
+      return el;
+    }
+
+    function renderForecast(items) {
+      body.replaceChildren();
+      body.setAttribute('tabindex', '0');
+      for (const item of items) {
+        const row = doc.createElement('article');
+        row.className = 'weather-interval';
+        const heading = doc.createElement('h3');
+        heading.textContent = item.timeUtc.slice(0, 16).replace('T', ' ') + ' UTC';
+        const readings = doc.createElement('div');
+        readings.className = 'weather-readings';
+        readings.append(
+          cell('Temperature', item.tempC.toFixed(1) + ' °C'),
+          cell('Humidity', item.humidityPercent.toFixed(0) + '%'),
+          cell('Rain / 3h', item.rainMm3h === null ? 'Not reported' : item.rainMm3h.toFixed(1) + ' mm'),
+          cell('Wind', item.windKmh.toFixed(1) + ' km/h')
+        );
+        const flags = doc.createElement('p');
+        flags.className = 'weather-screening-notes';
+        const notes = weatherScreeningNotes(item);
+        flags.textContent = notes.length ? 'Illustrative conditions: ' + notes.join(' · ')
+          : 'No listed illustrative conditions matched; not an assessment of crop risk.';
+        row.append(heading, readings, flags);
+        body.appendChild(row);
+      }
+    }
+
+    clearResult();
+    doc.addEventListener('visibilitychange', expireSnapshot);
+    lat.addEventListener('input', () => clearResult());
+    lon.addEventListener('input', () => clearResult());
+    form.addEventListener('reset', () => clearResult());
+
+    // Explicit local-only action: no saved location is read on startup.
+    saved.addEventListener('click', () => {
+      clearResult();
+      let storedLat, storedLon;
+      try {
+        storedLat = weatherCoordinate(localStorage.getItem('farm_lat'), -90, 90);
+        storedLon = weatherCoordinate(localStorage.getItem('farm_lon'), -180, 180);
+      } catch { /* unavailable */ }
+      if (storedLat == null || storedLon == null) {
+        status.textContent = 'No valid configured location is available. Enter coordinates yourself.';
+        return;
+      }
+      lat.value = String(storedLat);
+      lon.value = String(storedLon);
+      status.textContent = 'Configured coordinates loaded locally. No request sent. Review before requesting.';
     });
 
-    // Render the 7-day forecast
-    const forecastBody = doc.getElementById('forecastBody');
-    if (forecastBody) {
-      forecastBody.innerHTML = '';
-      const riskColors = { Low: '#4FB286', Moderate: '#F59E0B', High: '#EA580C', Critical: '#DC2626' };
-      forecast.forEach(f => {
-        const dayName = new Date(Date.now() + (f.day - 1) * 86400000).toLocaleDateString(undefined, { weekday: 'short' });
-        const el = doc.createElement('div');
-        el.className = 'forecast-day';
-        el.innerHTML = `
-          <span class="forecast-day-label">${dayName}</span>
-          <div class="forecast-bar-track"><div class="forecast-bar-fill" style="width:${f.score * 100}%;background:${riskColors[f.risk]}"></div></div>
-          <span class="forecast-risk-label" style="color:${riskColors[f.risk]}">${f.risk}</span>
-        `;
-        el.title = f.threats.join(', ') || 'Normal conditions';
-        forecastBody.appendChild(el);
-      });
-    }
-
-    // Get AI explanation via Puter.js (primary) with Gemini fallback
-    const forecastExplanation = doc.getElementById('forecastExplanation');
-    if (forecastExplanation) {
-      try {
-        let aiData = null;
-        // Try Puter.js first
-        if (window.AgriShieldAI) {
-          aiData = await window.AgriShieldAI.generateRiskForecastAI(
-            weatherData,
-            lastPrediction ? extractPlantName(lastPrediction.predicted_class) : 'General crops',
-            currentLang
-          );
-        }
-        // Gemini fallback
-        if (!aiData) {
-          const aiRes = await fetch(AI_BASE + '/risk-forecast', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              weatherData,
-              crop: lastPrediction ? extractPlantName(lastPrediction.predicted_class) : 'General crops',
-              language: LANGUAGE_CONFIG[currentLang]?.label || 'English'
-            })
-          });
-          if (aiRes.ok) aiData = await aiRes.json();
-        }
-        if (aiData) {
-          forecastExplanation.textContent = (aiData.summary || '') + ' ' + (aiData.recommendation || '');
-          forecastExplanation.style.display = 'block';
-        }
-      } catch {
-        forecastExplanation.textContent = 'Risk forecast AI explanation unavailable.';
-        forecastExplanation.style.display = 'block';
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      clearResult();
+      const latitude = weatherCoordinate(lat.valueAsNumber, -90, 90);
+      const longitude = weatherCoordinate(lon.valueAsNumber, -180, 180);
+      if (latitude == null || longitude == null) {
+        if (latitude == null) lat.setAttribute('aria-invalid', 'true');
+        if (longitude == null) lon.setAttribute('aria-invalid', 'true');
+        status.textContent = 'Enter valid latitude (−90 to 90) and longitude (−180 to 180).';
+        (latitude == null ? lat : lon).focus();
+        return;
       }
-    }
+      let key = '';
+      try { key = (localStorage.getItem('owm_api_key') || '').trim(); } catch { /* unavailable */ }
+      if (!key || key.length > 256 || /[\x00-\x1f]/.test(key)) {
+        status.textContent = 'Weather provider not configured in this browser. No request sent.';
+        return;
+      }
+      const requestGeneration = generation;
+      const controller = new AbortController();
+      active = controller;
+      submit.disabled = true;
+      status.textContent = 'Requesting configured weather provider…';
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const url = new URL(WEATHER_FORECAST_URL);
+        url.search = new URLSearchParams({lat:String(latitude),lon:String(longitude),appid:key,units:'metric'});
+        const response = await fetch(url, {signal:controller.signal,cache:'no-store',credentials:'omit',
+          redirect:'error',referrerPolicy:'no-referrer'});
+        const payload = await readWeatherPayload(response);
+        const receivedAt = Date.now();
+        const validated = validateWeatherForecast(payload, receivedAt);
+        if (generation !== requestGeneration || controller.signal.aborted) return;
+        rows = validated;
+        expiresAt = Math.min(receivedAt + WEATHER_DISPLAY_TTL_MS, Date.parse(rows[0].timeUtc) + 10800000);
+        if (expireSnapshot()) return;
+        expiryTimer = setTimeout(() => {
+          if (generation === requestGeneration) clearResult('Forecast display expired. Request a fresh provider forecast; no example values substituted.');
+        }, expiresAt - receivedAt);
+        renderForecast(rows);
+        status.textContent = 'OpenWeather provider forecast: ' + rows.length + ' returned intervals (UTC). Retrieved in this browser at ' + new Date(receivedAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC; provider issuance time not supplied. Display expires within 30 minutes. Not field observations or a disease forecast.';
+        ask.hidden = false;
+      } catch {
+        if (generation !== requestGeneration) return;
+        rows = null;
+        body.replaceChildren();
+        body.removeAttribute('tabindex');
+        status.textContent = 'Forecast unavailable. No example values were substituted.';
+      } finally {
+        clearTimeout(timeout);
+        if (generation === requestGeneration) {
+          active = null;
+          submit.disabled = false;
+          if (controller.signal.aborted && !rows) status.textContent = 'Forecast unavailable. No example values were substituted.';
+        }
+      }
+    });
+
+    ask.addEventListener('click', async () => {
+      if (expireSnapshot() || !rows || ask.disabled) return;
+      const requestGeneration = generation;
+      const intervals = rows;
+      ask.disabled = true;
+      info.style.display = 'block';
+      info.textContent = 'Requesting unverified AI weather summary…';
+      try {
+        const service = window.AgriShieldAI;
+        if (!service || typeof service.generateRiskForecastAI !== 'function') throw new Error('AI unavailable');
+        // Only validated forecast readings are sent, not coordinates, provider key or crop data.
+        const response = await service.generateRiskForecastAI(intervals, null, currentLang);
+        if (expireSnapshot() || generation !== requestGeneration || rows !== intervals) return;
+        if (!response || typeof response.summary !== 'string' || !response.summary.trim() || response.summary.length > 3000) throw new Error('AI unavailable');
+        info.textContent = 'Unverified AI weather summary (not a disease prediction or treatment instruction): ' + response.summary;
+      } catch {
+        if (!expireSnapshot() && generation === requestGeneration && rows === intervals) info.textContent = 'Unverified AI summary unavailable. Provider forecast remains available.';
+      } finally {
+        if (generation === requestGeneration && rows === intervals) ask.disabled = false;
+      }
+    });
   }
 
-  /* ─── Feature 9: Rainfall Intelligence ─── */
-  async function initRainfallIntelligence() {
-    const rainfallIntelCard = doc.getElementById('rainfallIntelCard');
-    if (!rainfallIntelCard) return;
+  /* ─── Rainfall comparison: explicitly user-entered, local and non-diagnostic ─── */
+  const MAX_RAINFALL_COMPARISON_MM = 1000000;
 
-    // Simulated current and historical rainfall data
-    const currentRainfall = 112;
-    const historicalAverage = 98;
-    const anomalyPercent = (((currentRainfall - historicalAverage) / historicalAverage) * 100).toFixed(1);
-
-    const anomalyDisplay = doc.getElementById('rainfallAnomaly');
-    const anomalyMessage = doc.getElementById('rainfallAnomalyMsg');
-    const rainfallAdvisory = doc.getElementById('rainfallAdvisory');
-
-    if (anomalyDisplay) {
-      anomalyDisplay.textContent = (anomalyPercent > 0 ? '+' : '') + anomalyPercent + '%';
-      anomalyDisplay.className = 'rainfall-anomaly-value ' + (anomalyPercent > 10 ? 'anomaly-high' : anomalyPercent > 0 ? 'anomaly-moderate' : 'anomaly-low');
+  function calculateRainfallDeparture(observed, baseline) {
+    const validObserved = Number.isFinite(observed) && observed >= 0 && observed <= MAX_RAINFALL_COMPARISON_MM;
+    const validBaseline = Number.isFinite(baseline) && baseline > 0 && baseline <= MAX_RAINFALL_COMPARISON_MM;
+    if (!validObserved || !validBaseline) {
+      return { ok: false, validObserved, validBaseline };
     }
-    if (anomalyMessage) {
-      anomalyMessage.textContent = `Rainfall anomaly detected: ${anomalyPercent > 0 ? '+' : ''}${anomalyPercent}% ${anomalyPercent > 0 ? 'above' : 'below'} seasonal average. Current: ${currentRainfall}mm, Historical: ${historicalAverage}mm.`;
+    const percent = ((observed - baseline) / baseline) * 100;
+    if (!Number.isFinite(percent) || Math.abs(percent) > Number.MAX_SAFE_INTEGER) {
+      return { ok: false, validObserved: true, validBaseline: true };
     }
+    return { ok: true, percent, direction: observed === baseline ? 'equal' : observed > baseline ? 'above' : 'below' };
+  }
 
-    rainfallIntelCard.style.display = 'flex';
+  function formatRainfallDeparture(result) {
+    if (result.direction === 'equal') return '0.0%';
+    const sign = result.direction === 'above' ? '+' : '−';
+    const magnitude = Math.abs(result.percent);
+    // Keep tiny nonzero departures distinct from equality after rounding.
+    if (magnitude < 0.1) return sign + '<0.1%';
+    return sign + magnitude.toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  }
 
-    // Get AI advisory via Puter.js (primary) with Gemini fallback
-    if (rainfallAdvisory) {
-      try {
-        let aiData = null;
-        // Try Puter.js first
-        if (window.AgriShieldAI) {
-          aiData = await window.AgriShieldAI.generateRainfallAI(
-            currentRainfall, historicalAverage, 'Telangana', currentLang
-          );
-        }
-        // Gemini fallback
-        if (!aiData) {
-          const aiRes = await fetch(AI_BASE + '/rainfall-intelligence', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              currentRainfall,
-              historicalAverage,
-              region: 'Telangana',
-              language: LANGUAGE_CONFIG[currentLang]?.label || 'English'
-            })
-          });
-          if (aiRes.ok) aiData = await aiRes.json();
-        }
-        if (aiData) {
-          rainfallAdvisory.textContent = aiData.advisory || 'Monitor rainfall patterns.';
-          if (aiData.action_items && aiData.action_items.length) {
-            const list = doc.createElement('ul');
-            list.className = 'rainfall-actions-list';
-            aiData.action_items.forEach(item => {
-              const li = doc.createElement('li');
-              li.textContent = item;
-              list.appendChild(li);
-            });
-            rainfallAdvisory.appendChild(list);
-          }
-        }
-      } catch {
-        rainfallAdvisory.textContent = 'AI rainfall advisory unavailable.';
+  function initRainfallIntelligence() {
+    const form = doc.getElementById('rainfallComparisonForm');
+    if (!form) return;
+    const observed = doc.getElementById('rainfallObserved');
+    const baseline = doc.getElementById('rainfallBaseline');
+    const value = doc.getElementById('rainfallAnomaly');
+    const message = doc.getElementById('rainfallAnomalyMsg');
+    function clearResult() {
+      observed.removeAttribute('aria-invalid');
+      baseline.removeAttribute('aria-invalid');
+      value.textContent = '—';
+      message.textContent = 'Not assessed. Enter comparable measured values.';
+    }
+    clearResult();
+    observed.addEventListener('input', clearResult);
+    baseline.addEventListener('input', clearResult);
+    form.addEventListener('reset', clearResult);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      clearResult();
+      const result = calculateRainfallDeparture(observed.valueAsNumber, baseline.valueAsNumber);
+      if (!result.ok) {
+        if (!result.validObserved) observed.setAttribute('aria-invalid', 'true');
+        if (!result.validBaseline) baseline.setAttribute('aria-invalid', 'true');
+        message.textContent = !result.validObserved
+          ? 'Enter observed rainfall between 0 and 1,000,000 mm.'
+          : !result.validBaseline
+          ? 'Enter a baseline greater than 0 and at most 1,000,000 mm.'
+          : 'The relative departure is too large to represent reliably. Check the baseline and units.';
+        if (!result.validObserved) observed.focus();
+        else if (!result.validBaseline) baseline.focus();
+        return;
       }
-      rainfallAdvisory.style.display = 'block';
-    }
+      value.textContent = formatRainfallDeparture(result);
+      message.textContent = result.direction === 'equal'
+        ? 'Observed rainfall equals the baseline you entered.'
+        : 'Observed rainfall is ' + result.direction + ' the baseline you entered.';
+      // These are user-entered values; no API, AI advisory, persistence or risk classification.
+    });
   }
 
   /* ─── Feature 10: Enhanced Fertilizer with AI ─── */
@@ -1680,11 +1800,12 @@
     const fertBody = doc.getElementById('fertilizerBody');
     const fertLoading = doc.getElementById('fertilizerLoading');
 
-    if (!fertBody || !fertLoading) return;
+    if (!AI_BASE || !fertBody || !fertLoading) return;
 
     // Prevent duplicate concurrent calls
-    if (_fertilizerPending) return;
-    _fertilizerPending = true;
+    if (lastPrediction !== data || _fertilizerPending) return;
+    const request = {};
+    _fertilizerPending = request;
 
     // ── STRATEGY: Use advisory data first (no extra API call) ──
     // The advisory already includes fertilizer info. Only call the
@@ -1702,6 +1823,7 @@
 
     // Safety timeout — 8s max, then show fallback
     const safetyTimer = setTimeout(() => {
+      if (lastPrediction !== data || _fertilizerPending !== request) return;
       console.warn('[AgriShield] Fertilizer safety timeout reached');
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
@@ -1719,7 +1841,7 @@
         const controller = new AbortController();
         const fetchTimeout = setTimeout(() => controller.abort(), 6000);
         const aiRes = await fetch(AI_BASE + '/fertilizer-plan', {
-          method: 'POST',
+          method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             plant: plantData.displayName,
@@ -1735,19 +1857,20 @@
       } catch { /* fallback below */ }
 
       clearTimeout(safetyTimer);
+      if (lastPrediction !== data || _fertilizerPending !== request) return;
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
 
       if (fertData) {
-        doc.getElementById('fertName').textContent = fertData.fertilizer_name || 'Balanced NPK fertilizer';
-        doc.getElementById('fertNPK').textContent = fertData.npk_ratio || '10-10-10';
-        doc.getElementById('fertMethod').textContent = fertData.application_method || 'Apply near root zone.';
-        doc.getElementById('fertFrequency').textContent = fertData.frequency || 'Every 2–3 weeks.';
+        doc.getElementById('fertName').textContent = fertilizerNote(fertData.fertilizer_name);
+        doc.getElementById('fertNPK').textContent = fertilizerNote(fertData.npk_ratio);
+        doc.getElementById('fertMethod').textContent = fertilizerNote(fertData.application_method);
+        doc.getElementById('fertFrequency').textContent = fertilizerNote(fertData.frequency);
 
         const fertRecoveryRow = doc.getElementById('fertRecoveryRow');
         const fertRecovery = doc.getElementById('fertRecoveryHelp');
         if (fertRecovery && fertData.disease_recovery_help) {
-          fertRecovery.textContent = fertData.disease_recovery_help;
+          fertRecovery.textContent = fertilizerNote(fertData.disease_recovery_help);
           fertRecovery.style.display = 'block';
           if (fertRecoveryRow) fertRecoveryRow.style.display = '';
         }
@@ -1757,39 +1880,29 @@
     } catch (err) {
       console.error('[AgriShield] Fertilizer plan failed:', err);
       clearTimeout(safetyTimer);
+      if (lastPrediction !== data || _fertilizerPending !== request) return;
       fertLoading.style.display = 'none';
       fertBody.style.display = 'flex';
       _applyFertilizerFallback();
     } finally {
-      _fertilizerPending = false;
+      if (_fertilizerPending === request) _fertilizerPending = false;
     }
   }
 
-  /** Parse fertilizer info from the advisory response text */
-  function _applyFertilizerFromAdvisory(advisory) {
-    const fertName = doc.getElementById('fertName');
-    const fertNPK = doc.getElementById('fertNPK');
-    const fertMethod = doc.getElementById('fertMethod');
-    const fertFrequency = doc.getElementById('fertFrequency');
+  function fertilizerNote(value) {
+    return typeof value === 'string' && value.trim() ? 'Unverified AI suggestion: ' + value : 'Not assessed';
+  }
 
-    // Advisory may have structured fertilizer text
-    const fertText = advisory.fertilizer || '';
-    if (fertName) fertName.textContent = fertText || 'Balanced NPK fertilizer';
-    if (fertNPK) fertNPK.textContent = advisory.npk || '10-10-10';
-    if (fertMethod) fertMethod.textContent = advisory.method || 'Apply near root zone.';
-    if (fertFrequency) fertFrequency.textContent = advisory.frequency || 'Every 2–3 weeks.';
+  /** Preserve only supplied advice; never invent a nutrient ratio or schedule. */
+  function _applyFertilizerFromAdvisory(advisory) {
+    doc.getElementById('fertName').textContent = fertilizerNote(advisory.fertilizer);
+    doc.getElementById('fertNPK').textContent = fertilizerNote(advisory.npk);
+    doc.getElementById('fertMethod').textContent = fertilizerNote(advisory.method);
+    doc.getElementById('fertFrequency').textContent = fertilizerNote(advisory.frequency);
   }
 
   function _applyFertilizerFallback() {
-    const src = lastAdvisory || {};
-    const fertName = doc.getElementById('fertName');
-    const fertNPK = doc.getElementById('fertNPK');
-    const fertMethod = doc.getElementById('fertMethod');
-    const fertFrequency = doc.getElementById('fertFrequency');
-    if (fertName) fertName.textContent = src.fertilizer || 'Balanced NPK fertilizer';
-    if (fertNPK) fertNPK.textContent = src.npk || '10-10-10';
-    if (fertMethod) fertMethod.textContent = src.method || 'Apply near root zone, avoid direct stem contact.';
-    if (fertFrequency) fertFrequency.textContent = src.frequency || 'Every 2–3 weeks.';
+    _applyFertilizerFromAdvisory(lastAdvisory || {});
   }
 
   /* ─── Advisory Copy & Download ─── */
@@ -1801,7 +1914,7 @@
     if (e.target.closest('#downloadAdvisoryBtn')) {
       const text = doc.getElementById('advisoryContent')?.innerText;
       if (!text) return;
-      const header = `AgriShield AI — Crop Disease Advisory\n${'='.repeat(40)}\nDate: ${new Date().toLocaleString()}\nDisease: ${lastPrediction?.predicted_class || 'Unknown'}\nConfidence: ${lastPrediction ? (lastPrediction.confidence * 100).toFixed(1) + '%' : 'N/A'}\n${'='.repeat(40)}\n\n`;
+      const header = `AgriShield AI — Crop Disease Advisory\n${'='.repeat(40)}\nDate: ${new Date().toLocaleString()}\nModel candidate: ${lastPrediction?.predicted_class || 'Unknown'}\nModel score: ${lastPrediction ? (lastPrediction.confidence * 100).toFixed(1) + '%' : 'N/A'}\nUnverified AI advice; not a confirmed diagnosis or measured severity.\n${'='.repeat(40)}\n\n`;
       const blob = new Blob([header + text], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = doc.createElement('a'); a.href = url; a.download = `agrishield-advisory-${Date.now()}.txt`;
@@ -1846,47 +1959,47 @@
 
   /* ─── Rain Chart ─── */
   function initRainChart() {
-    const canvas = doc.getElementById('rainChart');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const actual = [5, 8, 7, 12, 18, 15, 11, 9, 14, 10], baseline = [7, 7, 7, 8, 10, 11, 10, 9, 9, 9];
-    const pad = { t: 18, r: 12, b: 26, l: 32 }, w = canvas.width, h = canvas.height;
-    const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b, maxV = 22;
-    function my(v) { return h - pad.b - (v / maxV) * ch; }
-    function mx(i) { return pad.l + (i / (actual.length - 1)) * cw; }
-    function draw(progress) {
-      ctx.clearRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(0,0,0,0.04)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-      for (let i = 0; i <= 4; i++) { const y = pad.t + (ch / 4) * i; ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke(); }
-      ctx.setLineDash([]);
-      const aD = actual.map(v => v * progress);
-      ctx.beginPath(); aD.forEach((v, i) => { i === 0 ? ctx.moveTo(mx(i), my(v)) : ctx.lineTo(mx(i), my(v)); }); ctx.lineTo(mx(aD.length - 1), h - pad.b); ctx.lineTo(pad.l, h - pad.b); ctx.closePath();
-      const g = ctx.createLinearGradient(0, pad.t, 0, h - pad.b); g.addColorStop(0, 'rgba(31,122,90,0.3)'); g.addColorStop(1, 'rgba(31,122,90,0)'); ctx.fillStyle = g; ctx.fill();
-      ctx.beginPath(); aD.forEach((v, i) => { i === 0 ? ctx.moveTo(mx(i), my(v)) : ctx.lineTo(mx(i), my(v)); }); ctx.strokeStyle = '#1F7A5A'; ctx.lineWidth = 2; ctx.stroke();
-      const bD = baseline.map(v => v * progress);
-      ctx.beginPath(); bD.forEach((v, i) => { i === 0 ? ctx.moveTo(mx(i), my(v)) : ctx.lineTo(mx(i), my(v)); }); ctx.strokeStyle = '#9CA3AF'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = '10px "Plus Jakarta Sans",sans-serif'; ctx.fillStyle = '#9CA3AF';
-      actual.forEach((_, i) => ctx.fillText(String(i + 1), mx(i) - 3, h - 10));
+    const select = doc.getElementById('rainSelect');
+    const status = doc.getElementById('rainSeriesStatus');
+    if (!select || !status) return;
+    // No verified daily rainfall series/normal is connected. Never draw
+    // invented measurements or imply the view selector queries a dataset.
+    function renderUnavailable() {
+      status.textContent = 'No verified daily rainfall series is connected for this view. Selecting a region does not change the manual comparison.';
     }
-    let p = 0;
-    function animate() { p += 0.04; draw(Math.min(p, 1)); if (p < 1) requestAnimationFrame(animate); }
-    requestAnimationFrame(animate);
+    select.addEventListener('change', renderUnavailable);
+    renderUnavailable();
   }
 
   /* ─── Feature 2: Context-Aware Agronomy Chatbot + Feature 7: Voice Assistant ─── */
   function initChatWidget() {
     const widget = doc.getElementById('chatWidget');
     const toggle = doc.getElementById('chatToggle');
+    const panel = doc.getElementById('chatPanel');
     const form = doc.getElementById('chatForm');
     const input = doc.getElementById('chatInput');
     const body = doc.getElementById('chatBody');
     const voiceBtn = doc.getElementById('voiceBtn');
     const voiceToggle = doc.getElementById('voiceToggle');
-    if (!widget || !toggle || !form || !input || !body) return;
+    if (!widget || !toggle || !panel || !form || !input || !body) return;
 
-    toggle.addEventListener('click', () => {
-      widget.classList.toggle('is-open');
-      if (widget.classList.contains('is-open')) setTimeout(() => input.focus(), 200);
+    // A transparent panel is still keyboard-focusable unless it is truly hidden.
+    function setChatOpen(open, restoreFocus = false) {
+      widget.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      panel.hidden = !open;
+      panel.inert = !open;
+      if (open) input.focus();
+      else if (restoreFocus) toggle.focus({ preventScroll: true });
+    }
+    setChatOpen(false);
+    toggle.addEventListener('click', () => setChatOpen(!widget.classList.contains('is-open'), true));
+    widget.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && widget.classList.contains('is-open')) {
+        event.preventDefault();
+        event.stopPropagation();
+        setChatOpen(false, true);
+      }
     });
 
     // ── Feature 7: Voice Assistant (SpeechRecognition) ──
@@ -1944,10 +2057,9 @@
       recognition.onresult = (event) => {
         const transcript = event.results[0][0].transcript;
         input.value = transcript;
-        toast('Voice captured!');
+        toast('Voice captured. Review the text, then choose Send.');
         hideListeningAnimation();
-        // Auto-submit
-        form.dispatchEvent(new Event('submit'));
+        input.focus();
       };
 
       recognition.onerror = (event) => {
@@ -1969,6 +2081,7 @@
         if (isRecording) {
           recognition.stop();
         } else {
+          if (!window.confirm('Microphone recognition may use your browser’s speech provider. Capture a question, then review it before sending?')) return;
           recognition.lang = LANGUAGE_CONFIG[currentLang]?.locale || 'en-US';
           recognition.start();
         }
@@ -1980,22 +2093,38 @@
       voiceBtn.style.cursor = 'not-allowed';
     }
 
-    // ── Voice output toggle (TTS mute/unmute) ──
+    // Voice output requires a separate explicit, origin-bound consent.
+    const voiceStatus = doc.getElementById('voiceConfigStatus');
+    if (voiceStatus) voiceStatus.hidden = Boolean(AI_BASE);
     if (voiceToggle) {
       const applyVoiceUi = () => {
         voiceToggle.textContent = voiceEnabled ? '🔊' : '🔇';
         voiceToggle.classList.toggle('muted', !voiceEnabled);
+        voiceToggle.setAttribute('aria-pressed', String(voiceEnabled));
+        voiceToggle.setAttribute('aria-label', voiceEnabled ? 'Mute voice output' : 'Enable voice output');
+        voiceToggle.title = AI_BASE ? (voiceEnabled ? 'Mute voice output' : 'Enable voice output') : 'Voice output unavailable: optional AI service not configured';
+        voiceToggle.disabled = !AI_BASE;
       };
       applyVoiceUi();
       voiceToggle.addEventListener('click', () => {
-        voiceEnabled = !voiceEnabled;
-        applyVoiceUi();
-        try {
-          localStorage.setItem('agrishield_voice_muted', String(!voiceEnabled));
-        } catch { /* ignore */ }
-        if (!voiceEnabled && window.speechSynthesis) {
-          window.speechSynthesis.cancel();
+        if (!AI_BASE) return;
+        if (voiceEnabled) {
+          voiceEnabled = false;
+          stopVoiceOutput();
+          let revoked = false;
+          try { localStorage.removeItem(VOICE_CONSENT_KEY); revoked = true; } catch { }
+          try { localStorage.setItem('agrishield_voice_muted', 'true'); revoked = true; } catch { }
+          if (!revoked) toast('Muted on this page. Browser storage blocked saving the change; clear this site’s stored preference before returning.');
+        } else {
+          if (!window.confirm('Enable voice output? Text from crop results, language announcements and AI replies will be sent to the configured AI service (' + AI_ORIGIN + ') for speech. Avoid private details. You can mute at any time.')) return;
+          voiceEnabled = true;
+          try {
+            localStorage.setItem(VOICE_CONSENT_KEY, AI_ORIGIN);
+            localStorage.setItem('agrishield_voice_muted', 'false');
+          } catch { /* explicit consent still applies for this page */ }
+          speakAI('Voice output enabled.', 'English');
         }
+        applyVoiceUi();
       });
     }
 
@@ -2008,7 +2137,11 @@
       appendMsg(val, 'user', body);
       input.value = '';
 
-      // If we have a prediction, use AI with full context
+      if (!AI_BASE) {
+        appendMsg('Optional AI service is not configured. No message was sent to a provider.', 'ai', body);
+        return;
+      }
+      // If we have a prediction, use the explicitly configured AI service.
       if (lastPrediction) {
         appendMsg('Thinking…', 'ai-loading', body);
 
@@ -2018,7 +2151,7 @@
             plant: plantData.displayName,
             disease: lastPrediction.predicted_class.replace(/_+/g, ' '),
             confidence: (lastPrediction.confidence * 100).toFixed(1) + '%',
-            environment: `Sunlight ${plantData.sunlight}, Soil ${plantData.soil}, pH ${plantData.ph}, Temp ${plantData.temp}, Water ${plantData.water}`
+            environment: plantData.referenceAvailable ? `General reference only, not measured: Sunlight ${plantData.sunlight}, Soil ${plantData.soil}, pH ${plantData.ph}, Temp ${plantData.temp}, Water ${plantData.water}` : 'No crop reference or measured environment available'
           };
 
           const { response } = await callChatAI({
@@ -2056,7 +2189,7 @@
       div.className = 'chat-message ' + (type === 'user' ? 'chat-message-user' : 'chat-message-ai');
       div.textContent = text;
       if (type === 'ai' && text && voiceEnabled) {
-        // Always use browser speech synthesis with language-specific voice
+        // The configured service receives speech only while voice consent is enabled.
         const label = LANGUAGE_CONFIG[currentLang]?.label || 'English';
         speakAI(text, label);
       }
@@ -2065,10 +2198,17 @@
     container.scrollTop = container.scrollHeight;
   }
 
+  // Auxiliary voice controls reuse the consent-gated speech implementation.
+  window.AgriShieldVoice = {
+    isEnabled: () => voiceEnabled && Boolean(AI_BASE),
+    speak: (text, language) => speakAI(text, LANGUAGE_CONFIG[language]?.label || language),
+    stop: stopVoiceOutput,
+  };
+
   function updateChatContext(data) {
     const chatContext = doc.getElementById('chatContext');
-    if (chatContext && data) {
-      chatContext.textContent = `Context: ${data.predicted_class.replace(/_+/g, ' ')} (${(data.confidence * 100).toFixed(0)}%)`;
+    if (chatContext) {
+      chatContext.textContent = data ? `Context: model candidate ${data.predicted_class.replace(/_+/g, ' ')} (${(data.confidence * 100).toFixed(1)}% score, unconfirmed)` : 'Context: No confirmed crop identification';
     }
   }
 
