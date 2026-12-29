@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Synthetic ranking fixtures only. Never launch the real prediction service.
+# Synthetic ranking and legacy photo-selection fixtures only. Never launch the real prediction service.
 set -euo pipefail
 deps="$(mktemp -d "${RUNNER_TEMP:-/tmp}/agrishield-ranking.XXXXXX")"
 server_pid=''
@@ -45,13 +45,15 @@ fi
 # is a CI failure, even if an earlier assertion printed PASS.
 failed=0
 for width in 390 1440; do
-  echo "Running prediction rank fixture at viewport $width"
-  if WIDTH="$width" timeout 180s node tests/prediction-ranking-browser.cjs; then
-    echo "Browser process completed at width $width"
-  else
-    status=$?
-    echo "Browser process failed at width $width (exit $status)" >&2
-    failed=1
-  fi
+  for fixture in prediction-ranking-browser legacy-photo-selection-browser; do
+    echo "Running $fixture at viewport $width"
+    if WIDTH="$width" timeout 180s node "tests/$fixture.cjs"; then
+      echo "$fixture completed at width $width"
+    else
+      status=$?
+      echo "$fixture failed at width $width (exit $status)" >&2
+      failed=1
+    fi
+  done
 done
 exit "$failed"

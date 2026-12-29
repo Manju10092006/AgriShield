@@ -758,46 +758,17 @@
     const apiStatus = doc.getElementById('legacyApiConfigurationStatus');
     if (apiStatus) apiStatus.hidden = Boolean(PREDICT_URL);
 
-    // File handling
-    function handleFile(file) {
-      if (!file || isAnalyzing) return;
-      const valid = ['image/png', 'image/jpeg', 'image/jpg'];
-      if (!valid.includes(file.type)) { toast('Please upload a PNG or JPEG image.'); return; }
-      if (file.size > MAX_FILE_SIZE) { toast('File too large. Max 10 MB.'); return; }
-
-      selectedFile = file;
-      hideResultCards();
-      analyzeBtn.disabled = true;
-
-      // Show preview
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        if (selectedFile !== file || isAnalyzing) return;
-        previewImage.src = e.target.result;
-        previewName.textContent = file.name;
-        previewSize.textContent = formatBytes(file.size);
-        uploadInner.style.display = 'none';
-        uploadPreview.style.display = 'block';
-        uploadActions.style.display = 'flex';
-        analyzeBtn.disabled = !PREDICT_URL;
-        uploadError.style.display = 'none';
-        uploadLoading.style.display = 'none';
-      };
-      reader.readAsDataURL(file);
-    }
-
-    input.addEventListener('change', (e) => { if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]); });
-
-    ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('is-dragging'); }));
-    ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('is-dragging'); }));
-    zone.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]); });
-
-    // Clear button
-    clearBtn.addEventListener('click', () => {
-      if (isAnalyzing) return;
+    // Commit a selection only after its preview can actually be decoded.
+    // A failed or superseded read must never leave a different file behind
+    // the visible preview or allow the previous photo to be submitted.
+    let selectionRevision = 0;
+    function resetSelection() {
+      ++selectionRevision;
       selectedFile = null;
       input.value = '';
-      previewImage.src = '';
+      previewImage.removeAttribute('src');
+      previewName.textContent = '';
+      previewSize.textContent = '';
       uploadInner.style.display = 'block';
       uploadPreview.style.display = 'none';
       uploadActions.style.display = 'none';
@@ -805,6 +776,61 @@
       uploadError.style.display = 'none';
       analyzeBtn.disabled = true;
       hideResultCards();
+    }
+
+    async function handleFile(file) {
+      if (!file || isAnalyzing) return;
+      resetSelection();
+      const revision = selectionRevision;
+      const valid = ['image/png', 'image/jpeg', 'image/jpg'];
+      if (!valid.includes(file.type)) { toast('Please upload a PNG or JPEG image.'); return; }
+      if (file.size > MAX_FILE_SIZE) { toast('File too large. Max 10 MB.'); return; }
+      if (!file.size) { toast('This file is empty. Choose another photo.'); return; }
+
+      try {
+        const src = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reader.onabort = () => reject(new Error('Photo read failed'));
+          reader.readAsDataURL(file);
+        });
+        if (revision !== selectionRevision || isAnalyzing) return;
+        const preview = new Image();
+        preview.src = src;
+        await preview.decode();
+        if (revision !== selectionRevision || isAnalyzing) return;
+        if (!preview.naturalWidth || !preview.naturalHeight ||
+            preview.naturalWidth * preview.naturalHeight > 20_000_000) {
+          toast('Choose a valid photo no larger than 20 megapixels.');
+          return;
+        }
+        selectedFile = file;
+        previewImage.src = src;
+        previewName.textContent = file.name;
+        previewSize.textContent = formatBytes(file.size);
+        uploadInner.style.display = 'none';
+        uploadPreview.style.display = 'block';
+        uploadActions.style.display = 'flex';
+        analyzeBtn.disabled = !PREDICT_URL;
+      } catch {
+        if (revision === selectionRevision && !isAnalyzing)
+          toast('Could not read that image. Choose another photo.');
+      }
+    }
+
+    input.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (file) handleFile(file);
+    });
+
+    ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('is-dragging'); }));
+    ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('is-dragging'); }));
+    zone.addEventListener('drop', (e) => { if (e.dataTransfer?.files?.[0]) handleFile(e.dataTransfer.files[0]); });
+
+    // Clear button
+    clearBtn.addEventListener('click', () => {
+      if (!isAnalyzing) resetSelection();
     });
 
     // Retry button

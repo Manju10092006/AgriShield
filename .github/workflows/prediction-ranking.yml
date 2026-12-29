@@ -10,6 +10,8 @@ on:
       - 'tests/public-api-origin-contract.cjs'
       - 'tests/prediction-ranking-browser.cjs'
       - 'tests/dashboard-photo-race.cjs'
+      - 'tests/legacy-photo-selection-contract.cjs'
+      - 'tests/legacy-photo-selection-browser.cjs'
       - 'tests/vision-fallback-contract.cjs'
       - 'tests/ci-prediction-ranking.sh'
       - '.github/workflows/prediction-ranking.yml'
@@ -23,6 +25,8 @@ on:
       - 'tests/public-api-origin-contract.cjs'
       - 'tests/prediction-ranking-browser.cjs'
       - 'tests/dashboard-photo-race.cjs'
+      - 'tests/legacy-photo-selection-contract.cjs'
+      - 'tests/legacy-photo-selection-browser.cjs'
       - 'tests/vision-fallback-contract.cjs'
       - 'tests/ci-prediction-ranking.sh'
       - '.github/workflows/prediction-ranking.yml'
@@ -37,7 +41,7 @@ concurrency:
 jobs:
   synthetic-ranking:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,7 +55,7 @@ jobs:
           package-manager-cache: false
           check-latest: false
       - name: Offline Node rank, photo race, vision and origin contracts
-        run: node --test tests/dashboard-rank-contract.cjs tests/legacy-rank-contract.cjs tests/public-api-origin-contract.cjs tests/dashboard-photo-race.cjs tests/vision-fallback-contract.cjs
+        run: node --test tests/dashboard-rank-contract.cjs tests/legacy-rank-contract.cjs tests/public-api-origin-contract.cjs tests/dashboard-photo-race.cjs tests/vision-fallback-contract.cjs tests/legacy-photo-selection-contract.cjs
       - name: Build fixture-only frontend
         env:
           AGRISHIELD_PUBLIC_API_ORIGIN: https://api.example.invalid
